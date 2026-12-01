@@ -1,1226 +1,797 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ru">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>MeshChat — офлайн mesh-мессенджер</title>
-<style>
-:root{
-  --bg:#0a0e12; --panel:#111821; --panel2:#16202b; --line:#1f2c3a;
-  --fg:#e8eef5; --dim:#8fa2b8; --acc:#35d399; --blue:#4aa8ff;
-  --amber:#ffb020; --red:#ff4d5e; --violet:#a06bff; --r:14px;
-}
-*{box-sizing:border-box}
-html,body{height:100%;margin:0}
-body{
-  background:radial-gradient(1200px 600px at 50% -20%,#12202c 0%,#0a0e12 60%);
-  color:var(--fg);
-  font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
-  -webkit-font-smoothing:antialiased;overscroll-behavior:none;
-}
-.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px}
-.app{display:flex;flex-direction:column;height:100dvh;max-width:780px;margin:0 auto;
-  border-left:1px solid var(--line);border-right:1px solid var(--line);background:rgba(10,14,18,.6)}
-
-/* ---------- header ---------- */
-header{padding:10px 12px 8px;background:rgba(17,24,33,.9);backdrop-filter:blur(10px);
-  border-bottom:1px solid var(--line);position:sticky;top:0;z-index:6}
-.hrow{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.logo{font-weight:700;letter-spacing:.4px;font-size:15px}
-.logo b{color:var(--acc)}
-.hact{display:flex;gap:6px;align-items:center}
-.badge{font-size:11px;padding:3px 8px;border-radius:999px;border:1px solid var(--line);
-  color:var(--dim);background:var(--panel2);white-space:nowrap}
-.badge.on{color:var(--acc);border-color:rgba(53,211,153,.4);background:rgba(53,211,153,.1)}
-.badge.gw{color:var(--violet);border-color:rgba(160,107,255,.45);background:rgba(160,107,255,.12)}
-.icon-btn{background:var(--panel2);border:1px solid var(--line);color:var(--fg);
-  border-radius:10px;padding:6px 9px;font-size:13px;cursor:pointer;line-height:1}
-.icon-btn:active{transform:scale(.95)}
-.idrow{display:flex;align-items:center;gap:8px;margin-top:8px;min-width:0}
-.pill{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:3px 8px;
-  color:var(--acc);font-family:ui-monospace,Menlo,monospace;font-size:11.5px;flex:none}
-.ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim);flex:1;min-width:0}
-
-/* ---------- tabs ---------- */
-nav{display:flex;gap:2px;padding:0 8px;background:rgba(17,24,33,.9);
-  border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5;overflow-x:auto}
-nav button{flex:1;min-width:64px;background:none;border:0;color:var(--dim);padding:11px 4px 9px;
-  font-size:13px;font-weight:600;cursor:pointer;border-bottom:2px solid transparent;position:relative;
-  white-space:nowrap}
-nav button.active{color:var(--fg);border-bottom-color:var(--acc)}
-.dot{position:absolute;top:8px;right:8px;width:7px;height:7px;border-radius:50%;
-  background:var(--red);box-shadow:0 0 8px var(--red)}
-
-/* ---------- main ---------- */
-main{flex:1;min-height:0;position:relative}
-.tab{position:absolute;inset:0;display:none;flex-direction:column;min-height:0}
-.tab.active{display:flex}
-.feed{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:9px;
-  scrollbar-width:thin;scrollbar-color:#243444 transparent}
-.feed::-webkit-scrollbar{width:6px}
-.feed::-webkit-scrollbar-thumb{background:#243444;border-radius:3px}
-.empty{color:var(--dim);font-size:13px;text-align:center;padding:28px 16px;line-height:1.6}
-
-/* ---------- message ---------- */
-.msg{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:9px 11px;
-  max-width:92%;align-self:flex-start;animation:pop .18s ease-out}
-@keyframes pop{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
-.msg.mine{align-self:flex-end;border-color:rgba(53,211,153,.35);background:rgba(53,211,153,.07)}
-.msg.sos{border-color:rgba(255,77,94,.55);background:rgba(255,77,94,.1)}
-.msg-h{display:flex;gap:7px;align-items:baseline;margin-bottom:3px;flex-wrap:wrap}
-.who{font-weight:700;font-size:12.5px;color:var(--blue)}
-.msg.mine .who{color:var(--acc)}
-.msg.sos .who{color:var(--red)}
-.mid{color:var(--dim)}
-.t{color:var(--dim);font-size:11px;margin-left:auto}
-.msg-b{white-space:pre-wrap;word-break:break-word;font-size:14.5px}
-.msg-f{margin-top:5px;font-size:10.5px;color:#63748a;font-family:ui-monospace,Menlo,monospace;
-  display:flex;gap:8px;flex-wrap:wrap}
-.meta{font-size:12px;color:var(--amber);margin-top:4px;font-family:ui-monospace,Menlo,monospace}
-
-/* ---------- dm ---------- */
-.dm-layout{display:flex;flex-direction:column;flex:1;min-height:0}
-.peerbar{display:flex;gap:6px;padding:9px 12px;overflow-x:auto;border-bottom:1px solid var(--line);
-  background:var(--panel);scrollbar-width:none}
-.peerbar::-webkit-scrollbar{display:none}
-.peer{display:flex;align-items:center;gap:6px;background:var(--panel2);border:1px solid var(--line);
-  color:var(--dim);padding:6px 10px;border-radius:999px;font-size:12.5px;cursor:pointer;white-space:nowrap;flex:none}
-.peer.sel{border-color:var(--acc);color:var(--fg);background:rgba(53,211,153,.1)}
-.peer .st{width:6px;height:6px;border-radius:50%;background:#3b4b5e}
-.peer .st.on{background:var(--acc)}
-.peer .un{background:var(--red);color:#fff;border-radius:999px;font-size:10px;padding:0 5px;min-width:15px;text-align:center}
-
-/* ---------- nodes / map ---------- */
-.mapwrap{padding:10px 12px 0}
-#map{width:100%;height:190px;display:block;border-radius:12px;background:#0d141b;border:1px solid var(--line)}
-.nodelist{flex:1;overflow-y:auto;padding:10px 12px 14px;display:flex;flex-direction:column;gap:7px}
-.node{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);
-  border-radius:12px;padding:9px 11px}
-.node .av{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:12px;
-  font-weight:800;background:var(--panel2);border:1px solid var(--line);color:var(--dim);flex:none}
-.node.online .av{color:var(--acc);border-color:rgba(53,211,153,.4)}
-.node.me{border-color:rgba(74,168,255,.4)}
-.node.gw .av{color:var(--violet);border-color:rgba(160,107,255,.5)}
-.node .info{flex:1;min-width:0}
-.node .nm{font-weight:650;font-size:13.5px;display:flex;gap:6px;align-items:center}
-.node .sub{color:var(--dim);font-size:11px;font-family:ui-monospace,Menlo,monospace;
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.chip{font-size:9.5px;padding:1px 6px;border-radius:999px;border:1px solid var(--line);color:var(--dim);font-weight:700}
-.chip.gw{color:var(--violet);border-color:rgba(160,107,255,.5)}
-.chip.on{color:var(--acc);border-color:rgba(53,211,153,.5)}
-.mini{background:var(--panel2);border:1px solid var(--line);color:var(--fg);border-radius:9px;
-  padding:6px 10px;font-size:12px;cursor:pointer;flex:none}
-
-/* ---------- log ---------- */
-.loglist{flex:1;overflow-y:auto;padding:8px 10px 16px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px}
-.logrow{display:grid;grid-template-columns:52px 84px 74px 62px 1fr;gap:6px;padding:4px 6px;
-  border-bottom:1px solid rgba(31,44,58,.55);color:var(--dim);align-items:center}
-.logrow .lk{font-weight:700}
-.lt{color:#55677c}
-.lp{color:#55677c}
-.k-origin .lk{color:var(--acc)} .k-relay .lk{color:var(--blue)}
-.k-deliver .lk{color:var(--acc)} .k-stored .lk,.k-flush .lk{color:var(--amber)}
-.k-ttl .lk,.k-drop .lk,.k-badsig .lk,.k-dup .lk{color:var(--red)}
-.k-gateway .lk{color:var(--violet)}
-
-/* ---------- sos ---------- */
-.sos-head{padding:12px;border-bottom:1px solid var(--line);background:var(--panel);display:flex;
-  flex-direction:column;gap:8px}
-.sos-btn{background:linear-gradient(180deg,#ff5c6b,#d92b3c);border:0;color:#fff;font-weight:800;
-  letter-spacing:.6px;padding:15px;border-radius:14px;font-size:15px;cursor:pointer;
-  box-shadow:0 8px 24px rgba(217,43,60,.35)}
-.sos-btn:active{transform:scale(.985)}
-.sos-btn:disabled{opacity:.55}
-.sos-head input{background:var(--panel2);border:1px solid var(--line);border-radius:11px;
-  padding:11px 12px;color:var(--fg);font-size:14px;outline:none;width:100%}
-.sos-head input:focus{border-color:var(--red)}
-.sos-loc{font-size:11.5px;color:var(--dim);font-family:ui-monospace,Menlo,monospace}
-
-/* ---------- composer ---------- */
-.composer{display:none;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));
-  border-top:1px solid var(--line);background:rgba(17,24,33,.95);backdrop-filter:blur(8px)}
-.composer.show{display:flex}
-.composer input{flex:1;background:var(--panel2);border:1px solid var(--line);border-radius:12px;
-  padding:12px 14px;color:var(--fg);font-size:15px;outline:none;min-width:0}
-.composer input:focus{border-color:var(--acc)}
-.composer button{background:var(--acc);border:0;color:#04140d;border-radius:12px;width:48px;
-  font-size:18px;font-weight:800;cursor:pointer;flex:none}
-.composer button:active{transform:scale(.96)}
-.hidden{display:none!important}
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>meshchat — Гибридный офлайн/онлайн mesh-мессенджер</title>
+  <style>
+    :root {
+      --bg: #0b0f14;
+      --surface: #111720;
+      --surface2: #171f2b;
+      --border: rgba(255,255,255,0.09);
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #2dd4bf;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --ok: #22c55e;
+      --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; height: 100%;
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .app { display: flex; flex-direction: column; height: 100dvh; max-width: 1100px; margin: 0 auto; }
+    header {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 10px 14px; background: var(--surface); border-bottom: 1px solid var(--border);
+    }
+    .brand { font-weight: 700; font-size: 16px; letter-spacing: -0.02em; }
+    .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+    .btn {
+      min-height: 40px; padding: 8px 12px; border-radius: 9px; border: 1px solid var(--border);
+      background: var(--surface2); color: var(--text); font-size: 12px; font-weight: 600;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .btn-primary { background: var(--accent); color: #0b0f14; border-color: transparent; }
+    .btn-danger { background: #dc2626; color: #fff; border-color: transparent; }
+    .btn-warn { background: var(--warn); color: #0b0f14; border-color: transparent; }
+    main { flex: 1; overflow-y: auto; padding: 12px 14px 80px; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; padding: 12px; margin-bottom: 10px;
+    }
+    .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+    .meta { font-size: 11px; color: var(--muted); }
+    input, select, textarea {
+      width: 100%; min-height: 42px; padding: 8px 11px; border-radius: 9px;
+      border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 14px;
+    }
+    .composer { display: flex; gap: 8px; margin-top: 10px; }
+    .composer input { flex: 1; }
+    nav.tabs {
+      position: fixed; bottom: 0; left: 0; right: 0; height: 62px;
+      background: rgba(17,23,32,0.96); backdrop-filter: blur(10px);
+      border-top: 1px solid var(--border); display: grid; grid-template-columns: repeat(6, 1fr);
+    }
+    nav.tabs button {
+      background: none; border: none; color: var(--muted); font-size: 10px; font-weight: 600;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+      cursor: pointer; min-height: 44px;
+    }
+    nav.tabs button.active { color: var(--accent); }
+    canvas { width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--border); background: #080b0f; touch-action: none; }
+    .hidden { display: none !important; }
+    .ok { color: var(--ok); }
+    .warn { color: var(--warn); }
+    .danger { color: var(--danger); }
+    pre {
+      background: var(--bg); border: 1px solid var(--border); padding: 8px; border-radius: 8px;
+      font-size: 11px; overflow-x: auto; white-space: pre-wrap; word-break: break-all;
+    }
+  </style>
 </head>
 <body>
 <div class="app">
   <header>
-    <div class="hrow">
-      <div class="logo">◈ Mesh<b>Chat</b></div>
-      <div class="hact">
-        <span class="badge" id="netBadge">mesh</span>
-        <button class="icon-btn" id="gwBtn" title="Стать шлюзом в интернет">⇅</button>
-      </div>
+    <div>
+      <span class="brand">meshchat</span>
+      <span id="hdrNodeId" class="mono meta" style="margin-left:8px;">...</span>
     </div>
-    <div class="idrow">
-      <span class="pill" id="myId">····</span>
-      <span class="ell mono" id="myPub">генерация ключей…</span>
-      <button class="icon-btn" id="copyPub" title="Скопировать публичный ключ">⧉</button>
+    <div class="row">
+      <button class="btn" id="btnToggleSelfOnline">Онлайн</button>
+      <button class="btn" id="btnKeys">Ключи</button>
     </div>
   </header>
 
-  <nav id="tabs">
-    <button data-tab="broadcast" class="active">Эфир</button>
-    <button data-tab="dm">Личные <i class="dot hidden" id="dmDot"></i></button>
-    <button data-tab="sos">SOS</button>
-    <button data-tab="nodes">Узлы</button>
-    <button data-tab="log">Журнал</button>
-  </nav>
-
   <main>
-    <section id="tab-broadcast" class="tab active">
-      <div class="feed" id="feedBroadcast"></div>
-    </section>
-
-    <section id="tab-dm" class="tab">
-      <div class="dm-layout">
-        <div class="peerbar" id="peerBar"></div>
-        <div class="feed" id="feedDM"></div>
+    <!-- ЭФИР -->
+    <section id="tab-broadcast">
+      <div class="card row">
+        <span class="meta" id="statusLine">Инициализация Web Crypto...</span>
+        <button class="btn" id="btnPeerEcho">Тест от соседа</button>
       </div>
+      <div id="broadcastList"></div>
+      <form class="composer" id="formBroadcast">
+        <input id="inputBroadcast" placeholder="Сообщение в общий эфир (ECDSA)..." />
+        <button class="btn btn-primary" type="submit">Отправить</button>
+      </form>
     </section>
 
-    <section id="tab-sos" class="tab">
-      <div class="sos-head">
-        <button class="sos-btn" id="sosBtn">🆘 ОТПРАВИТЬ SOS</button>
-        <input id="sosText" placeholder="Статус: что случилось / где вы" maxlength="140" autocomplete="off">
-        <div class="sos-loc" id="sosLoc">Геолокация: не запрошена</div>
+    <!-- ЛИЧНЫЕ DM -->
+    <section id="tab-dm" class="hidden">
+      <div class="card">
+        <label class="meta" for="dmPeerSelect">Получатель (ECDH + AES-GCM):</label>
+        <select id="dmPeerSelect" style="margin-top:6px;"></select>
+        <div id="dmPeerMeta" class="meta mono" style="margin-top:6px;"></div>
       </div>
-      <div class="feed" id="feedSos"></div>
+      <div id="dmList"></div>
+      <form class="composer" id="formDm">
+        <input id="inputDm" placeholder="Зашифрованный DM..." />
+        <button class="btn btn-primary" type="submit">Отправить</button>
+      </form>
     </section>
 
-    <section id="tab-nodes" class="tab">
-      <div class="mapwrap"><canvas id="map"></canvas></div>
-      <div class="nodelist" id="nodeList"></div>
+    <!-- SOS -->
+    <section id="tab-sos" class="hidden">
+      <div class="card">
+        <div class="row" style="margin-bottom:8px;">
+          <strong style="font-size:14px;">Экстренный маяк SOS (TTL 7)</strong>
+          <button class="btn" type="button" id="btnGps">Получить GPS</button>
+        </div>
+        <div class="row" style="gap:8px; margin-bottom:8px;">
+          <input id="sosLat" placeholder="Широта" value="55.75580" style="flex:1;" />
+          <input id="sosLon" placeholder="Долгота" value="37.61730" style="flex:1;" />
+        </div>
+        <input id="sosText" placeholder="Причина / ориентир..." value="Требуется помощь" />
+        <button class="btn btn-danger" id="btnSendSos" style="width:100%; margin-top:8px;">Передать сигнал SOS</button>
+      </div>
+      <div id="sosList"></div>
     </section>
 
-    <section id="tab-log" class="tab">
-      <div class="loglist" id="logList"></div>
+    <!-- УЗЛЫ И СИМУЛЯТОР -->
+    <section id="tab-nodes" class="hidden">
+      <div class="card">
+        <div class="row" style="margin-bottom:8px;">
+          <span class="meta">Радиус: <strong id="radiusVal" class="mono">250</strong> м</span>
+          <div class="row">
+            <button class="btn" id="btnMove">Движение</button>
+            <button class="btn" id="btnFlush">Flush S&amp;F</button>
+          </div>
+        </div>
+        <input type="range" id="radiusRange" min="120" max="420" value="250" />
+      </div>
+      <canvas id="meshCanvas" width="720" height="400"></canvas>
+      <div class="card" style="margin-top:10px;">
+        <div class="meta" style="margin-bottom:6px;">Cloudflare Worker + KV (пусто = локальный KV-мок):</div>
+        <div class="composer" style="margin-top:0;">
+          <input id="relayUrl" placeholder="https://meshchat-relay.you.workers.dev" />
+          <button class="btn btn-warn" id="btnRelaySync">Синхр. KV</button>
+        </div>
+        <div id="relayInfo" class="meta mono" style="margin-top:6px;"></div>
+      </div>
+      <div id="nodesList"></div>
+    </section>
+
+    <!-- СКАНЕР УСТРОЙСТВ -->
+    <section id="tab-scanner" class="hidden">
+      <div class="card row">
+        <div>
+          <strong style="font-size:14px;">Сканер устройств</strong>
+          <div class="meta">RSSI / SNR, число хопов, Web Bluetooth и диагностика iOS/Web</div>
+        </div>
+        <div class="row">
+          <button class="btn" id="btnBleScan">Реальный BLE</button>
+          <button class="btn btn-primary" id="btnRadioScan">Сканировать</button>
+        </div>
+      </div>
+      <div id="bleNotice" class="card meta hidden"></div>
+      <div id="scannerCaps" class="card"></div>
+      <div id="scannerList"></div>
+    </section>
+
+    <!-- ЖУРНАЛ -->
+    <section id="tab-log" class="hidden">
+      <div class="card row">
+        <strong style="font-size:14px;">Журнал прохождения пакетов</strong>
+        <button class="btn" id="btnClearLog">Очистить</button>
+      </div>
+      <div id="logList"></div>
+    </section>
+
+    <!-- КЛЮЧИ (МОДАЛ-СЕКЦИЯ) -->
+    <section id="tab-keys" class="hidden">
+      <div class="card">
+        <div class="row">
+          <strong style="font-size:15px;">Идентичность узла</strong>
+          <button class="btn" id="btnCloseKeys">Назад</button>
+        </div>
+        <p class="meta">ID узла: <span id="keyNodeId" class="mono"></span></p>
+        <p class="meta">Отпечаток: <span id="keyFp" class="mono"></span></p>
+        <div class="meta">Публичный ECDH:</div>
+        <pre id="keyEcdh"></pre>
+        <div class="meta">Публичный ECDSA:</div>
+        <pre id="keyEcdsa"></pre>
+        <button class="btn" id="btnRotateKeys">Перегенерировать ключи</button>
+      </div>
     </section>
   </main>
 
-  <footer class="composer show" id="composer">
-    <input id="msgInput" placeholder="Сообщение в общий эфир…" maxlength="280" autocomplete="off">
-    <button id="sendBtn" title="Отправить">➤</button>
-  </footer>
+  <nav class="tabs">
+    <button data-tab="broadcast" class="active">Эфир</button>
+    <button data-tab="dm">Личные</button>
+    <button data-tab="sos">SOS</button>
+    <button data-tab="nodes">Узлы</button>
+    <button data-tab="scanner">Сканер</button>
+    <button data-tab="log">Журнал</button>
+  </nav>
 </div>
 
 <script>
-"use strict";
+(() => {
+  'use strict';
 
-/* =========================================================================
-   1. УТИЛИТЫ
-   ========================================================================= */
-const $ = s => document.querySelector(s);
-const enc = new TextEncoder();
-const dec = new TextDecoder();
+  const LS_KEY = 'meshchat_single_id_v1';
+  const KV_MOCK = new Map();
+  let nodes = [];
+  let messages = [];
+  let logs = [];
+  let seenUi = new Set();
+  let radioRadius = 250;
+  let moving = false;
+  let scanJitter = 0;
 
-const b64u = {
-  enc(buf) {
-    const b = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+  const b64u = (buf) => {
+    const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
     let s = '';
-    for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]);
+    for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
     return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  },
-  dec(str) {
-    const s = String(str).replace(/-/g, '+').replace(/_/g, '/');
-    const pad = s + '='.repeat((4 - (s.length % 4)) % 4);
-    const bin = atob(pad);
+  };
+  const ub64u = (str) => {
+    const p = '='.repeat((4 - (str.length % 4)) % 4);
+    const bin = atob((str + p).replace(/-/g, '+').replace(/_/g, '/'));
     const out = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
     return out;
-  }
-};
-
-const hexOf = buf =>
-  [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
-
-const rid = () =>
-  (crypto.randomUUID ? crypto.randomUUID()
-    : hexOf(crypto.getRandomValues(new Uint8Array(16))));
-
-const now = () => Date.now();
-const rnd = (a, b) => a + Math.random() * (b - a);
-const pick = arr => arr[Math.floor(Math.random() * arr.length)];
-
-function concatBytes(...arrs) {
-  const len = arrs.reduce((a, b) => a + b.length, 0);
-  const out = new Uint8Array(len);
-  let o = 0;
-  for (const a of arrs) { out.set(a, o); o += a.length; }
-  return out;
-}
-
-const esc = s => String(s).replace(/[&<>"']/g,
-  c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-
-const timeStr = ts =>
-  new Date(ts).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-
-/* =========================================================================
-   2. КРИПТОГРАФИЯ
-   ========================================================================= */
-const ALG_SIGN = { name: 'ECDSA', namedCurve: 'P-256' };
-const ALG_ECDH = { name: 'ECDH', namedCurve: 'P-256' };
-const IDENTITY_KEY = 'meshchat.identity.v2';
-
-async function createIdentity() {
-  const s = await crypto.subtle.generateKey(ALG_SIGN, true, ['sign', 'verify']);
-  const e = await crypto.subtle.generateKey(ALG_ECDH, true, ['deriveKey', 'deriveBits']);
-  return materializeIdentity(s.privateKey, s.publicKey, e.privateKey, e.publicKey);
-}
-
-async function materializeIdentity(signPriv, signPub, encPriv, encPub) {
-  const signPubRaw = new Uint8Array(await crypto.subtle.exportKey('raw', signPub));
-  const encPubRaw  = new Uint8Array(await crypto.subtle.exportKey('raw', encPub));
-  const digest = new Uint8Array(
-    await crypto.subtle.digest('SHA-256', concatBytes(encPubRaw, signPubRaw))
-  );
-  return {
-    signPriv, signPub, encPriv, encPub,
-    signPubRaw, encPubRaw,
-    signB64: b64u.enc(signPubRaw),
-    encB64:  b64u.enc(encPubRaw),
-    id: hexOf(digest).slice(0, 8)
   };
-}
-
-async function saveIdentity(ident) {
-  const [s, e] = await Promise.all([
-    crypto.subtle.exportKey('jwk', ident.signPriv),
-    crypto.subtle.exportKey('jwk', ident.encPriv)
-  ]);
-  localStorage.setItem(IDENTITY_KEY, JSON.stringify({ sign: s, enc: e }));
-}
-
-async function loadIdentity() {
-  const raw = localStorage.getItem(IDENTITY_KEY);
-  if (!raw) return null;
-  try {
-    const { sign, enc: encJ } = JSON.parse(raw);
-    const signPriv = await crypto.subtle.importKey('jwk', sign, ALG_SIGN, true, ['sign']);
-    const encPriv  = await crypto.subtle.importKey('jwk', encJ, ALG_ECDH, true, ['deriveKey', 'deriveBits']);
-    const signPub  = await crypto.subtle.importKey('jwk',
-      { kty: sign.kty, crv: sign.crv, x: sign.x, y: sign.y, ext: true },
-      ALG_SIGN, true, ['verify']);
-    const encPub   = await crypto.subtle.importKey('jwk',
-      { kty: encJ.kty, crv: encJ.crv, x: encJ.x, y: encJ.y, ext: true },
-      ALG_ECDH, true, []);
-    return await materializeIdentity(signPriv, signPub, encPriv, encPub);
-  } catch (err) {
-    console.warn('identity load failed, regenerating', err);
-    localStorage.removeItem(IDENTITY_KEY);
-    return null;
-  }
-}
-
-async function signData(privKey, str) {
-  const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, privKey, enc.encode(str));
-  return b64u.enc(sig);
-}
-
-async function verifyData(signPubB64, str, sigB64) {
-  try {
-    const key = await crypto.subtle.importKey('raw', b64u.dec(signPubB64), ALG_SIGN, false, ['verify']);
-    return await crypto.subtle.verify(
-      { name: 'ECDSA', hash: 'SHA-256' }, key, b64u.dec(sigB64), enc.encode(str));
-  } catch (e) { return false; }
-}
-
-async function deriveSharedAes(myEncPriv, theirEncB64) {
-  const theirPub = await crypto.subtle.importKey('raw', b64u.dec(theirEncB64), ALG_ECDH, false, []);
-  const secret = await crypto.subtle.deriveBits({ name: 'ECDH', public: theirPub }, myEncPriv, 256);
-  const hk = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveKey']);
-  return crypto.subtle.deriveKey(
-    { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: enc.encode('meshchat/dm/v1') },
-    hk, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
-}
-
-async function encryptJson(aesKey, obj) {
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, aesKey, enc.encode(JSON.stringify(obj)));
-  return { enc: true, iv: b64u.enc(iv), ct: b64u.enc(ct) };
-}
-
-async function decryptJson(aesKey, payload) {
-  const pt = await crypto.subtle.decrypt(
-    { name: 'AES-GCM', iv: b64u.dec(payload.iv) }, aesKey, b64u.dec(payload.ct));
-  return JSON.parse(dec.decode(pt));
-}
-
-/* =========================================================================
-   3. ФОРМАТ ПАКЕТА
-   ========================================================================= */
-const SEP = '\u241F';
-
-function canonicalPacket(p) {
-  return [p.id, p.senderId, p.senderPubKey, p.senderSignKey,
-          p.targetPubKey, p.priority, p.timestamp, JSON.stringify(p.payload)].join(SEP);
-}
-
-async function makePacket(ident, { target = 'broadcast', priority = 'public', ttl = 5, payload }) {
-  const p = {
-    id: rid(),
-    senderId: ident.id,
-    senderPubKey: ident.encB64,
-    senderSignKey: ident.signB64,
-    targetPubKey: target,
-    ttl,
-    priority,
-    timestamp: now(),
-    payload
-  };
-  p.sig = await signData(ident.signPriv, canonicalPacket(p));
-  return p;
-}
-
-const verifyPacket = p => verifyData(p.senderSignKey, canonicalPacket(p), p.sig);
-
-/* =========================================================================
-   4. РЕТРАНСЛЯТОР (Cloudflare Worker + KV / локальный мок)
-   ========================================================================= */
-const Relay = {
-  endpoint: localStorage.getItem('meshchat.relay') || '',
-  kv: new Map(),   // мок KV: id -> packet
-  async push(packets) {
-    if (this.endpoint) {
-      const r = await fetch(this.endpoint.replace(/\/$/, '') + '/push', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ packets })
-      });
-      if (!r.ok) throw new Error('relay push ' + r.status);
-      return await r.json();
-    }
-    let stored = 0;
-    for (const p of packets) if (!this.kv.has(p.id)) { this.kv.set(p.id, p); stored++; }
-    return { ok: true, stored };
-  },
-  async pull(limit = 40) {
-    if (this.endpoint) {
-      const r = await fetch(this.endpoint.replace(/\/$/, '') + '/pull?limit=' + limit);
-      if (!r.ok) throw new Error('relay pull ' + r.status);
-      const j = await r.json();
-      return Array.isArray(j.packets) ? j.packets : [];
-    }
-    return [...this.kv.values()].slice(-limit);
-  }
-};
-
-/* =========================================================================
-   5. МОДЕЛЬ СЕТИ
-   ========================================================================= */
-const WORLD = { w: 100, h: 100, radius: 30 };
-const MAX_TTL = 5;
-
-const state = {
-  me: null,
-  meNode: null,
-  nodes: new Map(),        // id -> node
-  keyring: new Map(),      // encB64 -> { id, sign, name }
-  unread: new Map(),       // peerPub -> count
-  dmPeer: null,
-  log: [],
-  relaySeen: new Set(),
-  tab: 'broadcast'
-};
-
-const packetCache = new Map();
-
-const VIRTUAL_NAMES = ['Алиса', 'Борис', 'Вера', 'Глеб', 'Дина', 'Егор'];
-const VIRTUAL_POS = [
-  [35, 35], [65, 40], [25, 60], [80, 65], [45, 78], [85, 25]
-];
-
-const PHRASES = [
-  'Всем привет, слышу вас на 3 хопа',
-  'Мост через реку закрыт, ищите обход',
-  'Заряд 40%, остаюсь на связи до утра',
-  'Кто-нибудь видит узел возле рынка?',
-  'Передаю координаты пункта сбора',
-  'Сеть работает, ретранслятор живой',
-  'Двигаюсь на север, связь проседает',
-  'Подтвердите приём, если слышно'
-];
-
-const REPLIES = [
-  'Принял, слышу тебя чисто',
-  'Да, я на связи, отвечаю через mesh',
-  'Понял. Держу тебя в кэше на всякий случай',
-  'Тут слабый сигнал, но сообщение дошло',
-  'Ок, передам дальше по цепочке',
-  'Подтверждаю: пакет пришёл целым'
-];
-
-function makeNode({ ident, name, x, y, gateway = false, online = true }) {
-  return {
-    id: ident.id, name, ident,
-    x, y, tx: x, ty: y,
-    gateway, online,
-    seen: new Set(),
-    store: [],
-    inbox: [],
-    lastActivity: now()
-  };
-}
-
-const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-
-function neighborsOf(node) {
-  if (!node.online) return [];
-  const out = [];
-  for (const n of state.nodes.values()) {
-    if (n.id === node.id || !n.online) continue;
-    if (dist(node, n) <= WORLD.radius) out.push(n);
-  }
-  return out;
-}
-
-const nameOf = id => (state.nodes.get(id)?.name || id);
-
-/* =========================================================================
-   6. ДВИЖОК ПАКЕТОВ
-   ========================================================================= */
-const LOG_KIND = {
-  origin:  'Отправлен',
-  relay:   'Переслан',
-  deliver: 'Доставлен',
-  stored:  'В очередь',
-  flush:   'Из очереди',
-  ttl:     'TTL исчерпан',
-  dup:     'Дубликат',
-  badsig:  'Подпись!',
-  gateway: 'Шлюз',
-  decrypt: 'Не расшифр.'
-};
-
-function logEvent(kind, data) {
-  const e = { t: now(), kind, ...data };
-  state.log.unshift(e);
-  if (state.log.length > 400) state.log.length = 400;
-  appendLogEntry(e);
-}
-
-function appendLogEntry(e) {
-  const box = $('#logList');
-  const el = document.createElement('div');
-  el.className = 'logrow k-' + e.kind;
-  el.innerHTML =
-    '<span class="lt">' + timeStr(e.t) + '</span>' +
-    '<span class="lk">' + esc(LOG_KIND[e.kind] || e.kind) + '</span>' +
-    '<span class="ln">' + esc(e.node || '—') + '</span>' +
-    '<span class="lp">' + esc(String(e.pkt || '').slice(0, 8)) + '</span>' +
-    '<span class="lv">TTL ' + (e.ttl === undefined ? '—' : e.ttl) +
-      (e.fanout !== undefined ? ' · →' + e.fanout : '') +
-      (e.detail ? ' · ' + esc(e.detail) : '') + '</span>';
-  box.prepend(el);
-  while (box.children.length > 250) box.lastChild.remove();
-}
-
-/* ---- отправка из узла ---- */
-async function originate(node, packet) {
-  packetCache.set(packet.id, packet);
-  node.seen.add(packet.id);
-  node.lastActivity = now();
-  logEvent('origin', {
-    pkt: packet.id, node: node.name, ttl: packet.ttl,
-    detail: packet.targetPubKey === 'broadcast' ? 'broadcast' : 'dm'
-  });
-
-  if (!node.online) {
-    node.store.push({ packet, via: null });
-    logEvent('stored', { pkt: packet.id, node: node.name, ttl: packet.ttl });
-    return;
-  }
-  const nbrs = neighborsOf(node);
-  for (const n of nbrs) {
-    setTimeout(() => receive(n, packet, node.id, 0), 110 + Math.random() * 190);
-  }
-}
-
-/* ---- приём узлом ---- */
-async function receive(node, packet, viaId, hops) {
-  if (node.seen.has(packet.id)) {
-    logEvent('dup', { pkt: packet.id, node: node.name, ttl: packet.ttl });
-    return;
-  }
-  node.seen.add(packet.id);
-  packetCache.set(packet.id, packet);
-  node.lastActivity = now();
-
-  const forMe = packet.targetPubKey === 'broadcast' ||
-                packet.targetPubKey === node.ident.encB64;
-
-  if (forMe) {
-    await deliver(node, packet, viaId, hops);
-    if (packet.targetPubKey !== 'broadcast') return; // DM не флудится дальше
-  }
-
-  if (packet.ttl <= 0) {
-    logEvent('ttl', { pkt: packet.id, node: node.name, ttl: 0 });
-    return;
-  }
-
-  const next = Object.assign({}, packet, { ttl: packet.ttl - 1 });
-
-  if (!node.online) {
-    node.store.push({ packet: next, via: viaId });
-    logEvent('stored', { pkt: packet.id, node: node.name, ttl: next.ttl });
-    return;
-  }
-
-  const nbrs = neighborsOf(node).filter(n => n.id !== viaId && !n.seen.has(packet.id));
-  logEvent('relay', { pkt: packet.id, node: node.name, ttl: next.ttl, fanout: nbrs.length });
-  for (const n of nbrs) {
-    setTimeout(() => receive(n, next, node.id, hops + 1), 130 + Math.random() * 220);
-  }
-}
-
-/* ---- доставка конечному получателю ---- */
-async function deliver(node, packet, viaId, hops) {
-  const ok = await verifyPacket(packet);
-  if (!ok) {
-    logEvent('badsig', { pkt: packet.id, node: node.name, ttl: packet.ttl });
-    return;
-  }
-  state.keyring.set(packet.senderPubKey, {
-    id: packet.senderId,
-    sign: packet.senderSignKey,
-    name: state.nodes.get(packet.senderId)?.name
-  });
-
-  const msg = {
-    id: packet.id,
-    kind: packet.priority === 'sos' ? 'sos'
-        : (packet.targetPubKey === 'broadcast' ? 'broadcast' : 'dm'),
-    fromId: packet.senderId,
-    fromPub: packet.senderPubKey,
-    toPub: packet.targetPubKey,
-    ts: packet.timestamp,
-    hops,
-    ttl: packet.ttl,
-    text: '',
-    meta: null,
-    via: viaId
-  };
-
-  if (packet.targetPubKey === 'broadcast') {
-    msg.text = String(packet.payload && packet.payload.text || '');
-    msg.meta = (packet.payload && packet.payload.meta) || null;
-  } else {
-    try {
-      const aes = await deriveSharedAes(node.ident.encPriv, packet.senderPubKey);
-      const obj = await decryptJson(aes, packet.payload);
-      msg.text = String(obj.text || '');
-      msg.meta = obj.meta || null;
-    } catch (e) {
-      logEvent('decrypt', { pkt: packet.id, node: node.name, ttl: packet.ttl });
-      return;
-    }
-  }
-
-  node.inbox.push(msg);
-  if (node.inbox.length > 300) node.inbox.splice(0, node.inbox.length - 300);
-
-  logEvent('deliver', { pkt: packet.id, node: node.name, ttl: packet.ttl, detail: 'hop ' + hops });
-
-  if (node.id === state.me.id) onIncomingForMe(msg);
-  else onIncomingForVirtual(node, msg);
-}
-
-/* ---- реакция виртуальных узлов ---- */
-function onIncomingForVirtual(node, msg) {
-  if (msg.kind === 'dm' && msg.fromPub === state.me.encB64) {
-    setTimeout(() => respondDM(node), 1100 + Math.random() * 1800);
-  }
-}
-
-async function respondDM(node) {
-  if (!node.online) return;
-  const text = pick(REPLIES);
-  const aes = await deriveSharedAes(node.ident.encPriv, state.me.encB64);
-  const payload = await encryptJson(aes, { text });
-  const p = await makePacket(node.ident, {
-    target: state.me.encB64, priority: 'dm', ttl: MAX_TTL, payload
-  });
-  await originate(node, p);
-}
-
-/* ---- flush очереди store-and-forward ---- */
-function flushStore(node) {
-  if (!node.online || !node.store.length) return;
-  const items = node.store.splice(0);
-  for (const it of items) {
-    setTimeout(() => {
-      if (!node.online) { node.store.push(it); return; }
-      const nbrs = neighborsOf(node).filter(n => !n.seen.has(it.packet.id));
-      logEvent('flush', { pkt: it.packet.id, node: node.name, ttl: it.packet.ttl, fanout: nbrs.length });
-      for (const n of nbrs) {
-        setTimeout(() => receive(n, it.packet, node.id, 1), Math.random() * 180);
-      }
-    }, 250 + Math.random() * 450);
-  }
-}
-
-/* ---- синхронизация шлюза ---- */
-async function gatewaySync(node) {
-  if (!node.gateway || !node.online) return;
-  try {
-    const recent = [...node.seen].slice(-25)
-      .map(id => packetCache.get(id)).filter(Boolean);
-    const res = await Relay.push(recent);
-    logEvent('gateway', {
-      pkt: 'push', node: node.name, ttl: MAX_TTL,
-      detail: '↑' + (res.stored !== undefined ? res.stored : recent.length)
-    });
-
-    const incoming = await Relay.pull(40);
-    for (const p of incoming) {
-      if (!p || !p.id) continue;
-      if (state.relaySeen.has(p.id)) continue;
-      state.relaySeen.add(p.id);
-      if (node.seen.has(p.id)) continue;
-      packetCache.set(p.id, p);
-      logEvent('gateway', { pkt: p.id, node: node.name, ttl: p.ttl, detail: '↓relay' });
-      setTimeout(() => receive(node, p, null, 0), 150);
-    }
-  } catch (e) {
-    logEvent('gateway', { pkt: 'error', node: node.name, ttl: 0, detail: String(e.message || e) });
-  }
-}
-
-/* =========================================================================
-   7. СИМУЛЯТОР
-   ========================================================================= */
-let lastFrame = performance.now();
-
-function simTick(dt) {
-  for (const n of state.nodes.values()) {
-    if (n.id === state.me.id) continue;
-    if (!n.online) continue;
-
-    if (Math.hypot(n.tx - n.x, n.ty - n.y) < 2 || Math.random() < 0.0015) {
-      n.tx = rnd(10, WORLD.w - 10);
-      n.ty = rnd(10, WORLD.h - 10);
-    }
-    const dx = n.tx - n.x, dy = n.ty - n.y;
-    const d = Math.hypot(dx, dy) || 1;
-    const step = Math.min(2.2 * dt, d);
-    n.x += (dx / d) * step;
-    n.y += (dy / d) * step;
-
-    if (n.store.length && Math.random() < 0.02) flushStore(n);
-  }
-}
-
-function drawMap() {
-  const cv = $('#map');
-  if (!cv || !cv.clientWidth) return;
-  const dpr = window.devicePixelRatio || 1;
-  const w = cv.clientWidth, h = cv.clientHeight;
-  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
-    cv.width = Math.round(w * dpr);
-    cv.height = Math.round(h * dpr);
-  }
-  const ctx = cv.getContext('2d');
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, w, h);
-
-  const s = Math.min(w / WORLD.w, h / WORLD.h);
-  const ox = (w - WORLD.w * s) / 2;
-  const oy = (h - WORLD.h * s) / 2;
-  const px = x => ox + x * s;
-  const py = y => oy + y * s;
-
-  // зона покрытия моего узла
-  if (state.meNode) {
-    ctx.beginPath();
-    ctx.arc(px(state.meNode.x), py(state.meNode.y), WORLD.radius * s, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(53,211,153,0.045)';
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(53,211,153,0.14)';
-    ctx.lineWidth = 1;
-    ctx.stroke();
-  }
-
-  const list = [...state.nodes.values()];
-
-  // связи
-  for (let i = 0; i < list.length; i++) {
-    for (let j = i + 1; j < list.length; j++) {
-      const a = list[i], b = list[j];
-      if (!a.online || !b.online) continue;
-      if (dist(a, b) > WORLD.radius) continue;
-      const active = a.id === state.me.id || b.id === state.me.id;
-      ctx.beginPath();
-      ctx.moveTo(px(a.x), py(a.y));
-      ctx.lineTo(px(b.x), py(b.y));
-      ctx.strokeStyle = active ? 'rgba(53,211,153,0.35)' : 'rgba(74,168,255,0.16)';
-      ctx.lineWidth = active ? 1.4 : 1;
-      ctx.stroke();
-    }
-  }
-
-  // узлы
-  for (const n of list) {
-    const isMe = n.id === state.me.id;
-    const r = isMe ? 7 : 5.5;
-    ctx.beginPath();
-    ctx.arc(px(n.x), py(n.y), r, 0, Math.PI * 2);
-    ctx.fillStyle = !n.online ? '#33404f'
-      : n.gateway ? '#a06bff'
-      : isMe ? '#35d399' : '#4aa8ff';
-    ctx.fill();
-    if (!n.online) {
-      ctx.strokeStyle = '#55677c';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-    }
-    ctx.font = '600 9px ui-monospace,Menlo,monospace';
-    ctx.fillStyle = !n.online ? '#55677c' : '#c9d7e5';
-    ctx.textAlign = 'center';
-    ctx.fillText(n.name, px(n.x), py(n.y) - r - 4);
-  }
-}
-
-function frame(t) {
-  const dt = Math.min(0.05, (t - lastFrame) / 1000);
-  lastFrame = t;
-  simTick(dt);
-  if (state.tab === 'nodes') drawMap();
-  requestAnimationFrame(frame);
-}
-
-/* =========================================================================
-   8. UI
-   ========================================================================= */
-function msgHTML(m) {
-  const mine = m.fromPub === state.me.encB64;
-  const nm = mine ? 'Вы' : (state.nodes.get(m.fromId)?.name || m.fromId);
-  let metaHTML = '';
-  if (m.meta && (m.meta.lat !== undefined && m.meta.lat !== null)) {
-    metaHTML = '<div class="meta">📍 ' + m.meta.lat + ', ' + m.meta.lng +
-      (m.meta.acc ? ' ±' + m.meta.acc + ' м' : '') + '</div>';
-  } else if (m.meta && m.meta.status) {
-    metaHTML = '<div class="meta">' + esc(m.meta.status) + '</div>';
-  }
-  return '<div class="msg' + (mine ? ' mine' : '') + (m.kind === 'sos' ? ' sos' : '') + '">' +
-    '<div class="msg-h">' +
-      '<span class="who">' + esc(nm) + '</span>' +
-      '<span class="mid mono">' + esc(m.fromId) + '</span>' +
-      '<span class="t">' + timeStr(m.ts) + '</span>' +
-    '</div>' +
-    '<div class="msg-b">' + esc(m.text) + '</div>' +
-    metaHTML +
-    '<div class="msg-f"><span>TTL ' + m.ttl + '</span><span>хопов ' + m.hops + '</span>' +
-      '<span>#' + esc(m.id.slice(0, 8)) + '</span></div>' +
-  '</div>';
-}
-
-function renderFeedBroadcast() {
-  const box = $('#feedBroadcast');
-  const msgs = state.meNode.inbox
-    .filter(m => m.kind === 'broadcast' || m.kind === 'sos')
-    .sort((a, b) => a.ts - b.ts)
-    .slice(-200);
-  box.innerHTML = msgs.length
-    ? msgs.map(msgHTML).join('')
-    : '<div class="empty">Общий эфир пуст.<br>Напишите сообщение — пакет уйдёт по mesh-сети соседям и дальше по цепочке.</div>';
-  box.scrollTop = box.scrollHeight;
-}
-
-function renderFeedSos() {
-  const box = $('#feedSos');
-  const msgs = state.meNode.inbox
-    .filter(m => m.kind === 'sos')
-    .sort((a, b) => a.ts - b.ts)
-    .slice(-100);
-  box.innerHTML = msgs.length
-    ? msgs.map(msgHTML).join('')
-    : '<div class="empty">SOS-пакетов не получено.<br>Маяк уходит с приоритетом <b>sos</b> и увеличенным TTL.</div>';
-  box.scrollTop = box.scrollHeight;
-}
-
-function renderPeerBar() {
-  const bar = $('#peerBar');
-  const peers = [...state.nodes.values()]
-    .filter(n => n.id !== state.me.id)
-    .sort((a, b) => (b.online - a.online) || a.name.localeCompare(b.name));
-
-  bar.innerHTML = peers.map(n => {
-    const un = state.unread.get(n.ident.encB64) || 0;
-    return '<button class="peer' + (state.dmPeer === n.ident.encB64 ? ' sel' : '') +
-      '" data-peer="' + esc(n.ident.encB64) + '">' +
-      '<span class="st' + (n.online ? ' on' : '') + '"></span>' +
-      esc(n.name) +
-      (un ? '<span class="un">' + un + '</span>' : '') +
-      '</button>';
-  }).join('');
-}
-
-function renderFeedDM() {
-  const box = $('#feedDM');
-  if (!state.dmPeer) {
-    box.innerHTML = '<div class="empty">Выберите собеседника в списке выше.<br>Личные сообщения шифруются ECDH + AES-GCM.</div>';
-    return;
-  }
-  const peer = state.dmPeer;
-  const msgs = state.meNode.inbox
-    .filter(m => m.kind === 'dm' && (m.fromPub === peer || m.toPub === peer))
-    .sort((a, b) => a.ts - b.ts)
-    .slice(-200);
-  box.innerHTML = msgs.length
-    ? msgs.map(msgHTML).join('')
-    : '<div class="empty">Нет сообщений с этим узлом.<br>Напишите первым — пакет будет зашифрован его публичным ключом.</div>';
-  box.scrollTop = box.scrollHeight;
-}
-
-function renderDM() {
-  renderPeerBar();
-  renderFeedDM();
-}
-
-function renderNodes() {
-  const box = $('#nodeList');
-  const list = [...state.nodes.values()]
-    .sort((a, b) => (b.id === state.me.id) - (a.id === state.me.id) || (b.online - a.online));
-
-  box.innerHTML = list.map(n => {
-    const isMe = n.id === state.me.id;
-    const nbrs = neighborsOf(n).length;
-    return '<div class="node' + (n.online ? ' online' : '') +
-      (isMe ? ' me' : '') + (n.gateway ? ' gw' : '') + '">' +
-      '<div class="av">' + esc(n.name.slice(0, 2).toUpperCase()) + '</div>' +
-      '<div class="info">' +
-        '<div class="nm">' + esc(n.name) +
-          (isMe ? '<span class="chip on">вы</span>' : '') +
-          (n.gateway ? '<span class="chip gw">шлюз</span>' : '') +
-          '<span class="chip">' + (n.online ? 'online' : 'offline') + '</span>' +
-        '</div>' +
-        '<div class="sub">' + esc(n.id) + ' · соседей ' + nbrs +
-          ' · кэш ' + n.store.length + '</div>' +
-      '</div>' +
-      (isMe ? '' : '<button class="mini" data-dm="' + esc(n.ident.encB64) + '">Написать</button>') +
-    '</div>';
-  }).join('');
-}
-
-function renderHeader() {
-  $('#myId').textContent = state.me.id;
-  $('#myPub').textContent = state.me.encB64;
-  const gw = state.meNode && state.meNode.gateway;
-  const badge = $('#netBadge');
-  badge.textContent = gw ? 'шлюз ⇅' : 'mesh';
-  badge.className = 'badge ' + (gw ? 'gw' : 'on');
-  $('#gwBtn').style.color = gw ? 'var(--violet)' : 'var(--fg)';
-}
-
-function onIncomingForMe(msg) {
-  if (msg.kind === 'dm') {
-    const peer = msg.fromPub === state.me.encB64 ? msg.toPub : msg.fromPub;
-    if (state.tab !== 'dm' || state.dmPeer !== peer) {
-      state.unread.set(peer, (state.unread.get(peer) || 0) + 1);
-      $('#dmDot').classList.remove('hidden');
-    }
-    if (state.dmPeer === peer || !state.dmPeer) {
-      if (!state.dmPeer) state.dmPeer = peer;
-      renderDM();
-    } else {
-      renderPeerBar();
-    }
-  } else if (msg.kind === 'sos') {
-    renderFeedSos();
-    renderFeedBroadcast();
-  } else {
-    renderFeedBroadcast();
-  }
-}
-
-/* =========================================================================
-   9. ОТПРАВКА
-   ========================================================================= */
-async function sendCurrent() {
-  const input = $('#msgInput');
-  const text = input.value.trim();
-  if (!text) return;
-  input.value = '';
-
-  if (state.tab === 'dm' && state.dmPeer) {
-    const peer = state.dmPeer;
-    const aes = await deriveSharedAes(state.me.encPriv, peer);
-    const payload = await encryptJson(aes, { text });
-    const p = await makePacket(state.me, {
-      target: peer, priority: 'dm', ttl: MAX_TTL, payload
-    });
-    state.meNode.inbox.push({
-      id: p.id, kind: 'dm', fromId: state.me.id, fromPub: state.me.encB64,
-      toPub: peer, ts: p.timestamp, hops: 0, ttl: p.ttl, text, meta: null
-    });
-    renderFeedDM();
-    await originate(state.meNode, p);
-  } else {
-    const p = await makePacket(state.me, {
-      target: 'broadcast', priority: 'public', ttl: MAX_TTL, payload: { text }
-    });
-    state.meNode.inbox.push({
-      id: p.id, kind: 'broadcast', fromId: state.me.id, fromPub: state.me.encB64,
-      toPub: 'broadcast', ts: p.timestamp, hops: 0, ttl: p.ttl, text, meta: null
-    });
-    renderFeedBroadcast();
-    await originate(state.meNode, p);
-  }
-}
-
-async function sendSOS() {
-  const btn = $('#sosBtn');
-  const textEl = $('#sosText');
-  const text = textEl.value.trim() || 'Нужна помощь, координаты в пакете';
-  const locEl = $('#sosLoc');
-
-  btn.disabled = true;
-  locEl.textContent = 'Геолокация: запрос…';
-
-  let meta = { lat: null, lng: null, acc: null };
-  try {
-    const pos = await new Promise((res, rej) =>
-      navigator.geolocation.getCurrentPosition(res, rej, { timeout: 5000, maximumAge: 60000 }));
-    meta = {
-      lat: +pos.coords.latitude.toFixed(5),
-      lng: +pos.coords.longitude.toFixed(5),
-      acc: Math.round(pos.coords.accuracy)
+  const hex = (buf) => Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+  const esc = (s) => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+  async function genIdentity() {
+    const ecdh = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+    const ecdsa = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    const ecdhPub = b64u(await crypto.subtle.exportKey('raw', ecdh.publicKey));
+    const ecdsaPub = b64u(await crypto.subtle.exportKey('raw', ecdsa.publicKey));
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(ecdhPub + '|' + ecdsaPub));
+    const h = hex(digest).toUpperCase();
+    return {
+      nodeId: h.slice(0, 8).toLowerCase(),
+      fp: `${h.slice(0,4)}-${h.slice(4,8)}-${h.slice(8,12)}-${h.slice(12,16)}`,
+      ecdhPub, ecdsaPub, ecdh, ecdsa
     };
-    locEl.textContent = 'Геолокация: ' + meta.lat + ', ' + meta.lng + ' ±' + meta.acc + ' м';
-  } catch (e) {
-    locEl.textContent = 'Геолокация: недоступна (пакет уйдёт без координат)';
   }
 
-  const p = await makePacket(state.me, {
-    target: 'broadcast', priority: 'sos', ttl: 7,
-    payload: { text, meta }
-  });
-  state.meNode.inbox.push({
-    id: p.id, kind: 'sos', fromId: state.me.id, fromPub: state.me.encB64,
-    toPub: 'broadcast', ts: p.timestamp, hops: 0, ttl: p.ttl, text, meta
-  });
-  renderFeedSos();
-  renderFeedBroadcast();
-  await originate(state.meNode, p);
-
-  textEl.value = '';
-  btn.disabled = false;
-}
-
-/* =========================================================================
-   10. UI-СОБЫТИЯ
-   ========================================================================= */
-function setTab(name) {
-  state.tab = name;
-  document.querySelectorAll('#tabs button').forEach(b =>
-    b.classList.toggle('active', b.dataset.tab === name));
-  document.querySelectorAll('.tab').forEach(t =>
-    t.classList.toggle('active', t.id === 'tab-' + name));
-
-  const composer = $('#composer');
-  const input = $('#msgInput');
-  if (name === 'broadcast') {
-    composer.classList.add('show');
-    input.placeholder = 'Сообщение в общий эфир…';
-  } else if (name === 'dm') {
-    composer.classList.add('show');
-    input.placeholder = state.dmPeer
-      ? 'Личное сообщение (шифруется E2E)…'
-      : 'Сначала выберите собеседника…';
-  } else {
-    composer.classList.remove('show');
-  }
-
-  if (name === 'dm') {
-    $('#dmDot').classList.add('hidden');
-    if (state.dmPeer) state.unread.set(state.dmPeer, 0);
-    renderDM();
-  }
-  if (name === 'nodes') renderNodes();
-  if (name === 'log') {
-    const box = $('#logList');
-    box.scrollTop = 0;
-  }
-}
-
-function bindUI() {
-  document.querySelectorAll('#tabs button').forEach(btn => {
-    btn.addEventListener('click', () => setTab(btn.dataset.tab));
-  });
-
-  $('#sendBtn').addEventListener('click', sendCurrent);
-  $('#msgInput').addEventListener('keydown', e => {
-    if (e.key === 'Enter') { e.preventDefault(); sendCurrent(); }
-  });
-
-  $('#sosBtn').addEventListener('click', sendSOS);
-
-  $('#copyPub').addEventListener('click', async () => {
+  async function loadOrCreateId() {
     try {
-      await navigator.clipboard.writeText(state.me.encB64);
-      $('#copyPub').textContent = '✓';
-      setTimeout(() => ($('#copyPub').textContent = '⧉'), 1200);
-    } catch (e) {
-      prompt('Публичный ключ:', state.me.encB64);
-    }
-  });
+      const raw = localStorage.getItem(LS_KEY);
+      if (raw) {
+        const j = JSON.parse(raw);
+        const ecdh = {
+          publicKey: await crypto.subtle.importKey('jwk', j.ecdhPubJwk, { name: 'ECDH', namedCurve: 'P-256' }, true, []),
+          privateKey: await crypto.subtle.importKey('jwk', j.ecdhPrivJwk, { name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits'])
+        };
+        const ecdsa = {
+          publicKey: await crypto.subtle.importKey('jwk', j.ecdsaPubJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify']),
+          privateKey: await crypto.subtle.importKey('jwk', j.ecdsaPrivJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign'])
+        };
+        return { nodeId: j.nodeId, fp: j.fp, ecdhPub: j.ecdhPub, ecdsaPub: j.ecdsaPub, ecdh, ecdsa };
+      }
+    } catch {}
+    const id = await genIdentity();
+    const save = {
+      nodeId: id.nodeId, fp: id.fp, ecdhPub: id.ecdhPub, ecdsaPub: id.ecdsaPub,
+      ecdhPubJwk: await crypto.subtle.exportKey('jwk', id.ecdh.publicKey),
+      ecdhPrivJwk: await crypto.subtle.exportKey('jwk', id.ecdh.privateKey),
+      ecdsaPubJwk: await crypto.subtle.exportKey('jwk', id.ecdsa.publicKey),
+      ecdsaPrivJwk: await crypto.subtle.exportKey('jwk', id.ecdsa.privateKey),
+    };
+    localStorage.setItem(LS_KEY, JSON.stringify(save));
+    return id;
+  }
 
-  $('#gwBtn').addEventListener('click', () => {
-    state.meNode.gateway = !state.meNode.gateway;
-    renderHeader();
+  const canonical = (p) => [
+    p.id, p.senderId, p.senderPubKey, p.senderSignKey, p.targetPubKey, p.priority, p.timestamp, JSON.stringify(p.payload)
+  ].join('\u241F');
+
+  async function makePacket(sender, targetPubKey, priority, ttl, payload) {
+    const base = {
+      id: crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now(),
+      senderId: sender.nodeId,
+      senderPubKey: sender.ecdhPub,
+      senderSignKey: sender.ecdsaPub,
+      targetPubKey, priority, timestamp: Date.now(), payload
+    };
+    const sigBuf = await crypto.subtle.sign(
+      { name: 'ECDSA', hash: 'SHA-256' },
+      sender.ecdsa.privateKey,
+      new TextEncoder().encode(canonical(base))
+    );
+    return { ...base, ttl, initialTtl: ttl, sig: b64u(sigBuf) };
+  }
+
+  async function verifySig(pkt) {
+    try {
+      const key = await crypto.subtle.importKey(
+        'raw', ub64u(pkt.senderSignKey), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']
+      );
+      return await crypto.subtle.verify(
+        { name: 'ECDSA', hash: 'SHA-256' }, key, ub64u(pkt.sig), new TextEncoder().encode(canonical(pkt))
+      );
+    } catch { return false; }
+  }
+
+  async function deriveAes(privKey, peerPubB64) {
+    const peerPub = await crypto.subtle.importKey(
+      'raw', ub64u(peerPubB64), { name: 'ECDH', namedCurve: 'P-256' }, false, []
+    );
+    const bits = await crypto.subtle.deriveBits({ name: 'ECDH', public: peerPub }, privKey, 256);
+    const hkdf = await crypto.subtle.importKey('raw', bits, 'HKDF', false, ['deriveKey']);
+    return crypto.subtle.deriveKey(
+      { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: new TextEncoder().encode('meshchat-dm-v1') },
+      hkdf, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']
+    );
+  }
+
+  async function encryptDm(priv, peerPubB64, text) {
+    const aes = await deriveAes(priv, peerPubB64);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, aes, new TextEncoder().encode(text));
+    return { iv: b64u(iv), ct: b64u(ct) };
+  }
+
+  async function decryptDm(priv, peerPubB64, payload) {
+    const aes = await deriveAes(priv, peerPubB64);
+    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: ub64u(payload.iv) }, aes, ub64u(payload.ct));
+    return new TextDecoder().decode(pt);
+  }
+
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const neighborsOf = (node) => node.online ? nodes.filter(n => n.id !== node.id && n.online && dist(node, n) <= radioRadius) : [];
+
+  function addLog(ev, node, pkt, detail) {
+    logs.unshift({
+      ts: new Date().toLocaleTimeString('ru-RU'),
+      ev, node: node.name, pktId: pkt.id.slice(0, 8), ttl: pkt.ttl, prio: pkt.priority, detail
+    });
+    if (logs.length > 150) logs.pop();
+    renderLogs();
+  }
+
+  function pushUiMessage(pkt, text, senderName, opts = {}) {
+    const k = pkt.id + ':' + (opts.local ? 'out' : 'in');
+    if (seenUi.has(k)) return;
+    seenUi.add(k);
+    messages.push({
+      pktId: pkt.id, senderId: pkt.senderId, senderName,
+      targetPubKey: pkt.targetPubKey, priority: pkt.priority,
+      text, coords: pkt.payload.coords, ts: pkt.timestamp,
+      hops: pkt.initialTtl - pkt.ttl, ttl: pkt.ttl, ...opts
+    });
+    renderMessages();
+  }
+
+  async function relayPush(pkt) {
+    const url = document.getElementById('relayUrl').value.trim().replace(/\/+$/, '');
+    if (!url) {
+      if (!KV_MOCK.has(pkt.id)) KV_MOCK.set(pkt.id, pkt);
+      document.getElementById('relayInfo').textContent = `KV-мок: ${KV_MOCK.size} пак.`;
+      return;
+    }
+    await fetch(url + '/push', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ packets: [pkt] })
+    }).catch(() => {});
+  }
+
+  async function originate(origin, pkt) {
+    origin.seen.add(pkt.id);
+    addLog('СОЗДАН', origin, pkt, `prio=${pkt.priority}`);
+    const nbs = neighborsOf(origin);
+    if (!origin.online || nbs.length === 0) {
+      origin.store.push(pkt);
+      addLog('КЭШ S&F', origin, pkt, 'Сохранён до появления связи');
+    } else {
+      for (const nb of nbs) {
+        setTimeout(() => receive(nb, { ...pkt, ttl: pkt.ttl - 1 }, origin.id), 180);
+      }
+    }
+    if (origin.online && origin.gateway) await relayPush(pkt);
+  }
+
+  async function receive(node, pkt, fromId, viaRelay = false) {
+    if (!node.online) return;
+    if (node.seen.has(pkt.id)) {
+      addLog('ДУБЛЬ', node, pkt, 'Отброшен по ID');
+      return;
+    }
+    if (!(await verifySig(pkt))) {
+      addLog('BAD SIG', node, pkt, 'Подпись неверна');
+      return;
+    }
+    node.seen.add(pkt.id);
+    const senderNode = nodes.find(n => n.id === pkt.senderId);
+    const senderName = senderNode ? senderNode.name : pkt.senderId;
+
+    if (pkt.targetPubKey === 'broadcast') {
+      addLog('ДОСТАВЛЕН', node, pkt, viaRelay ? 'Через KV-шлюз' : 'Эфир/SOS');
+      if (node.isLocal) pushUiMessage(pkt, pkt.payload.text, senderName, { local: false });
+      if (node.gateway && !viaRelay) await relayPush(pkt);
+      if (pkt.ttl > 0) {
+        const nbs = neighborsOf(node).filter(n => n.id !== fromId);
+        if (nbs.length) {
+          addLog('РЕТРАНСЛ', node, pkt, `К ${nbs.length} сос. (TTL->${pkt.ttl - 1})`);
+          nbs.forEach(nb => setTimeout(() => receive(nb, { ...pkt, ttl: pkt.ttl - 1 }, node.id), 180));
+        }
+      } else {
+        addLog('TTL=0', node, pkt, 'Дальше не идёт');
+      }
+      return;
+    }
+
+    if (pkt.targetPubKey === node.identity.ecdhPub) {
+      const plain = await decryptDm(node.identity.ecdh.privateKey, pkt.senderPubKey, pkt.payload);
+      addLog('DM ОК', node, pkt, 'Расшифрован AES-GCM, флуд стоп');
+      if (node.isLocal) {
+        pushUiMessage(pkt, plain, senderName, { local: false, recipientPub: node.identity.ecdhPub });
+      } else if (senderNode) {
+        setTimeout(async () => {
+          if (!node.online) return;
+          const cipher = await encryptDm(node.identity.ecdh.privateKey, senderNode.identity.ecdhPub, 'Принял DM (E2E OK)');
+          const reply = await makePacket(node.identity, senderNode.identity.ecdhPub, 'dm', 5, cipher);
+          originate(node, reply);
+        }, 300);
+      }
+      return;
+    }
+
+    node.store.push(pkt);
+    if (pkt.ttl > 0) {
+      neighborsOf(node).filter(n => n.id !== fromId).forEach(nb => {
+        setTimeout(() => receive(nb, { ...pkt, ttl: pkt.ttl - 1 }, node.id), 180);
+      });
+    }
+  }
+
+  async function flushAll() {
+    for (const node of nodes) {
+      if (!node.online || node.store.length === 0) continue;
+      const nbs = neighborsOf(node);
+      if (nbs.length === 0) continue;
+      const batch = node.store.splice(0);
+      for (const pkt of batch) {
+        addLog('FLUSH S&F', node, pkt, `Отправка ${nbs.length} сос.`);
+        nbs.forEach(nb => setTimeout(() => receive(nb, { ...pkt, ttl: Math.max(0, pkt.ttl - 1) }, node.id), 180));
+      }
+    }
     renderNodes();
-    if (state.meNode.gateway) gatewaySync(state.meNode);
-  });
-
-  document.addEventListener('click', e => {
-    const peerBtn = e.target.closest('[data-peer]');
-    if (peerBtn) {
-      state.dmPeer = peerBtn.dataset.peer;
-      state.unread.set(state.dmPeer, 0);
-      $('#msgInput').placeholder = 'Личное сообщение (шифруется E2E)…';
-      renderDM();
-      return;
-    }
-    const dmBtn = e.target.closest('[data-dm]');
-    if (dmBtn) {
-      state.dmPeer = dmBtn.dataset.dm;
-      state.unread.set(state.dmPeer, 0);
-      setTab('dm');
-      return;
-    }
-  });
-
-  window.addEventListener('resize', () => { if (state.tab === 'nodes') drawMap(); });
-}
-
-/* =========================================================================
-   11. ИНИЦИАЛИЗАЦИЯ
-   ========================================================================= */
-async function buildSimulation() {
-  // Я — центральный узел
-  const meNode = makeNode({
-    ident: state.me, name: 'Вы', x: 50, y: 50, gateway: false, online: true
-  });
-  state.meNode = meNode;
-  state.nodes.set(meNode.id, meNode);
-  state.keyring.set(state.me.encB64, { id: state.me.id, sign: state.me.signB64, name: 'Вы' });
-
-  // Виртуальные узлы
-  for (let i = 0; i < VIRTUAL_NAMES.length; i++) {
-    const ident = await createIdentity();
-    const [x, y] = VIRTUAL_POS[i];
-    const node = makeNode({
-      ident,
-      name: VIRTUAL_NAMES[i],
-      x, y,
-      gateway: i === 0,           // Алиса — шлюз по умолчанию
-      online: true
-    });
-    state.nodes.set(node.id, node);
-    state.keyring.set(ident.encB64, { id: ident.id, sign: ident.signB64, name: node.name });
   }
-}
 
-function startLoops() {
-  // Движение + отрисовка карты
-  requestAnimationFrame(frame);
+  function renderMessages() {
+    const bList = document.getElementById('broadcastList');
+    const sList = document.getElementById('sosList');
+    const dList = document.getElementById('dmList');
+    const peerId = document.getElementById('dmPeerSelect').value;
+    const peer = nodes.find(n => n.id === peerId);
 
-  // Периодическая перерисовка списка узлов
-  setInterval(() => {
-    if (state.tab === 'nodes') renderNodes();
-  }, 1200);
+    bList.innerHTML = messages.filter(m => m.priority !== 'dm').map(m => `
+      <div class="card">
+        <div class="row meta">
+          <span><strong style="color:${m.priority==='sos'?'#ef4444':'#e6edf3'}">${m.priority==='sos'?'SOS · ':''}${esc(m.senderName)}</strong> · <span class="mono">${m.senderId}</span></span>
+          <span class="mono">хоп:${m.hops} · TTL:${m.ttl} · ECDSA OK</span>
+        </div>
+        <div style="margin-top:6px;font-size:14px;">${esc(m.text)}</div>
+        ${m.coords ? `<div class="meta mono danger" style="margin-top:4px;">GPS: ${m.coords.lat}, ${m.coords.lon}</div>` : ''}
+      </div>
+    `).join('') || '<div class="meta">Сообщений пока нет.</div>';
 
-  // Виртуальные узлы болтают в эфире
-  setInterval(async () => {
-    const candidates = [...state.nodes.values()]
-      .filter(n => n.id !== state.me.id && n.online);
-    if (!candidates.length) return;
-    const n = pick(candidates);
-    const payload = { text: pick(PHRASES) };
-    const p = await makePacket(n.ident, {
-      target: 'broadcast', priority: 'public', ttl: MAX_TTL, payload
-    });
-    await originate(n, p);
-  }, 11000);
+    sList.innerHTML = messages.filter(m => m.priority === 'sos').map(m => `
+      <div class="card" style="border-color:rgba(239,68,68,0.4);">
+        <div class="row meta"><strong class="danger">${esc(m.senderName)} (${m.senderId})</strong><span class="mono">TTL:${m.ttl}</span></div>
+        <div style="margin-top:4px;">${esc(m.text)}</div>
+        ${m.coords ? `<div class="meta mono danger" style="margin-top:4px;">${m.coords.lat}, ${m.coords.lon}</div>` : ''}
+      </div>
+    `).join('');
 
-  // Иногда виртуальный узел пишет лично мне
-  setInterval(async () => {
-    const candidates = [...state.nodes.values()]
-      .filter(n => n.id !== state.me.id && n.online);
-    if (!candidates.length || Math.random() > 0.5) return;
-    const n = pick(candidates);
-    await respondDM(n);
-  }, 17000);
+    dList.innerHTML = messages.filter(m => m.priority === 'dm' && peer && (
+      (m.senderId === peer.id) || (m.targetPubKey === peer.identity.ecdhPub)
+    )).map(m => `
+      <div class="card">
+        <div class="row meta"><strong>${esc(m.senderName)}</strong><span class="mono">E2E AES-GCM · хоп:${m.hops}</span></div>
+        <div style="margin-top:5px;">${esc(m.text)}</div>
+      </div>
+    `).join('') || '<div class="meta">Личных сообщений с этим узлом нет.</div>';
+  }
 
-  // Случайные переходы узлов в офлайн/онлайн (проверка store-and-forward)
-  setInterval(() => {
-    const list = [...state.nodes.values()].filter(n => n.id !== state.me.id);
-    if (!list.length) return;
-    const n = pick(list);
+  function renderNodes() {
+    const local = nodes[0];
+    document.getElementById('statusLine').textContent =
+      `${local.online ? 'Онлайн' : 'Офлайн S&F'} · Соседей: ${neighborsOf(local).length} · Кэш: ${local.store.length}`;
+    document.getElementById('btnToggleSelfOnline').textContent = local.online ? 'Онлайн' : 'Офлайн';
+
+    document.getElementById('nodesList').innerHTML = nodes.map(n => `
+      <div class="card row">
+        <div>
+          <strong style="font-size:13px;">${esc(n.name)}</strong>
+          <span class="mono meta"> ${n.id} · ${n.online ? '<span class="ok">онлайн</span>' : '<span class="danger">офлайн</span>'} · S&F:${n.store.length}</span>
+        </div>
+        <div class="row">
+          <button class="btn" onclick="window.__toggleGw('${n.id}')">${n.gateway ? 'Шлюз ВКЛ' : 'Шлюз'}</button>
+          <button class="btn" onclick="window.__toggleOn('${n.id}')">${n.online ? 'Откл' : 'Вкл'}</button>
+        </div>
+      </div>
+    `).join('');
+    drawCanvas();
+  }
+
+  function renderScanner() {
+    const local = nodes[0];
+    const hasBle = 'bluetooth' in navigator;
+    document.getElementById('scannerCaps').innerHTML = `
+      <div style="font-size:13px;font-weight:600;margin-bottom:6px;">Диагностика браузера</div>
+      <div class="meta">Web Crypto: <span class="${window.crypto?.subtle?'ok':'danger'}">${window.crypto?.subtle?'OK':'НЕТ'}</span> ·
+      Web Bluetooth: <span class="${hasBle?'ok':'warn'}">${hasBle?'OK':'Заблокирован iOS Safari (нужен Bluefy или KV-шлюз)'}</span> ·
+      WebRTC: <span class="${window.RTCPeerConnection?'ok':'warn'}">${window.RTCPeerConnection?'OK':'НЕТ'}</span></div>
+    `;
+
+    document.getElementById('scannerList').innerHTML = nodes.slice(1).map((p, idx) => {
+      const d = Math.round(dist(local, p));
+      const rssi = p.online ? Math.max(-105, Math.min(-38, Math.round(-40 - 28 * Math.log10(Math.max(1, d / 30)) + ((scanJitter + idx) % 4)))) : -120;
+      const snr = p.online ? Math.round((rssi + 95) / 4) : -20;
+      return `
+        <div class="card row">
+          <div>
+            <div><strong>${esc(p.name)}</strong> <span class="mono meta">${p.id}</span></div>
+            <div class="meta mono">RSSI: ${p.online ? rssi + ' dBm' : '—'} · SNR: ${p.online ? snr + ' dB' : '—'} · ${d} м · ${d <= radioRadius && p.online ? 'в радиусе' : p.gateway ? 'шлюз KV' : 'далеко'}</div>
+            <div class="meta mono">FP: ${p.identity.fp}</div>
+          </div>
+          <button class="btn" onclick="window.__openDm('${p.id}')">DM</button>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function renderLogs() {
+    document.getElementById('logList').innerHTML = logs.map(l => `
+      <div class="card">
+        <div class="row meta mono">
+          <span>${l.ts} · <strong>${l.ev}</strong> · ${esc(l.node)}</span>
+          <span>${l.pktId} · ${l.prio} · TTL:${l.ttl}</span>
+        </div>
+        <div class="meta" style="margin-top:4px;">${esc(l.detail)}</div>
+      </div>
+    `).join('') || '<div class="meta">Журнал пуст.</div>';
+  }
+
+  function drawCanvas() {
+    const c = document.getElementById('meshCanvas');
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#080b0f';
+    ctx.fillRect(0, 0, c.width, c.height);
+
+    for (const n of nodes) {
+      if (!n.online) continue;
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, radioRadius, 0, Math.PI * 2);
+      ctx.strokeStyle = n.isLocal ? 'rgba(45,212,191,0.18)' : 'rgba(255,255,255,0.05)';
+      ctx.stroke();
+    }
+    for (let i = 0; i < nodes.length; i++) {
+      for (let j = i + 1; j < nodes.length; j++) {
+        if (nodes[i].online && nodes[j].online && dist(nodes[i], nodes[j]) <= radioRadius) {
+          ctx.beginPath();
+          ctx.moveTo(nodes[i].x, nodes[i].y);
+          ctx.lineTo(nodes[j].x, nodes[j].y);
+          ctx.strokeStyle = 'rgba(45,212,191,0.3)';
+          ctx.stroke();
+        }
+      }
+    }
+    for (const n of nodes) {
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, n.isLocal ? 12 : 9, 0, Math.PI * 2);
+      ctx.fillStyle = !n.online ? '#334155' : n.isLocal ? '#2dd4bf' : n.gateway ? '#f59e0b' : '#38bdf8';
+      ctx.fill();
+      ctx.fillStyle = '#e6edf3';
+      ctx.font = '11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(n.name, n.x, n.y + 22);
+    }
+  }
+
+  function switchTab(id) {
+    document.querySelectorAll('main > section').forEach(s => s.classList.add('hidden'));
+    document.getElementById('tab-' + id).classList.remove('hidden');
+    document.querySelectorAll('nav.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === id));
+    if (id === 'scanner') renderScanner();
+    if (id === 'nodes') drawCanvas();
+  }
+
+  window.__toggleOn = (id) => {
+    const n = nodes.find(x => x.id === id);
+    if (!n) return;
     n.online = !n.online;
-    if (n.online) flushStore(n);
-    else logEvent('stored', { pkt: 'offline', node: n.name, ttl: 0 });
-    if (state.tab === 'nodes') renderNodes();
-  }, 13000);
+    if (n.online) flushAll();
+    renderNodes();
+  };
+  window.__toggleGw = (id) => {
+    const n = nodes.find(x => x.id === id);
+    if (n) { n.gateway = !n.gateway; renderNodes(); }
+  };
+  window.__openDm = (id) => {
+    document.getElementById('dmPeerSelect').value = id;
+    renderMessages();
+    switchTab('dm');
+  };
 
-  // Синхронизация всех шлюзов с внешним ретранслятором
-  setInterval(() => {
-    for (const n of state.nodes.values()) {
-      if (n.gateway && n.online) gatewaySync(n);
+  async function init() {
+    const localId = await loadOrCreateId();
+    const specs = [
+      { name: 'Вы (Узел 0)', x: 110, y: 200, online: true, gw: false, local: true, id: localId },
+      { name: 'Alpha-01', x: 250, y: 120, online: true, gw: false },
+      { name: 'Relay-02', x: 390, y: 150, online: true, gw: false },
+      { name: 'Scout-03', x: 270, y: 300, online: true, gw: false },
+      { name: 'Ranger-04', x: 510, y: 230, online: true, gw: false },
+      { name: 'Bridge-05', x: 610, y: 120, online: true, gw: true },
+      { name: 'Echo-06', x: 590, y: 330, online: false, gw: false },
+    ];
+    nodes = [];
+    for (const s of specs) {
+      const identity = s.id || await genIdentity();
+      nodes.push({
+        id: identity.nodeId, name: s.name, x: s.x, y: s.y,
+        vx: (Math.random() - 0.5) * 2, vy: (Math.random() - 0.5) * 2,
+        online: s.online, gateway: s.gw, isLocal: !!s.local,
+        identity, seen: new Set(), store: []
+      });
     }
-  }, 6000);
-}
 
-async function init() {
-  if (!crypto.subtle) {
-    document.body.innerHTML =
-      '<div style="padding:40px;color:#ff4d5e;font-family:sans-serif;line-height:1.7">' +
-      '<h2>Web Crypto недоступен</h2>' +
-      '<p>Откройте файл через <b>https://</b> или <b>http://localhost</b> — ' +
-      'браузер не разрешает SubtleCrypto в этом контексте.</p></div>';
-    return;
+    document.getElementById('hdrNodeId').textContent = localId.nodeId;
+    document.getElementById('keyNodeId').textContent = localId.nodeId;
+    document.getElementById('keyFp').textContent = localId.fp;
+    document.getElementById('keyEcdh').textContent = localId.ecdhPub;
+    document.getElementById('keyEcdsa').textContent = localId.ecdsaPub;
+
+    const sel = document.getElementById('dmPeerSelect');
+    sel.innerHTML = nodes.slice(1).map(p => `<option value="${p.id}">${esc(p.name)} (${p.id})</option>`).join('');
+    sel.onchange = () => {
+      const p = nodes.find(x => x.id === sel.value);
+      document.getElementById('dmPeerMeta').textContent = p ? `Отпечаток: ${p.identity.fp}` : '';
+      renderMessages();
+    };
+    sel.onchange();
+
+    renderNodes(); renderMessages(); renderScanner(); renderLogs();
   }
 
-  let ident = await loadIdentity();
-  if (!ident) {
-    ident = await createIdentity();
-    await saveIdentity(ident);
-  }
-  state.me = ident;
+  document.querySelectorAll('nav.tabs button').forEach(btn => btn.onclick = () => switchTab(btn.dataset.tab));
+  document.getElementById('btnKeys').onclick = () => switchTab('keys');
+  document.getElementById('btnCloseKeys').onclick = () => switchTab('broadcast');
+  document.getElementById('btnToggleSelfOnline').onclick = () => window.__toggleOn(nodes[0].id);
 
-  await buildSimulation();
+  document.getElementById('formBroadcast').onsubmit = async (e) => {
+    e.preventDefault();
+    const inp = document.getElementById('inputBroadcast');
+    const text = inp.value.trim();
+    if (!text) return;
+    inp.value = '';
+    const pkt = await makePacket(nodes[0].identity, 'broadcast', 'public', 5, { text });
+    pushUiMessage(pkt, text, nodes[0].name, { local: true });
+    await originate(nodes[0], pkt);
+    renderNodes();
+  };
 
-  bindUI();
-  renderHeader();
-  renderFeedBroadcast();
-  renderFeedSos();
-  renderDM();
-  renderNodes();
-  setTab('broadcast');
+  document.getElementById('btnPeerEcho').onclick = async () => {
+    const peer = nodes.slice(1).find(n => n.online) || nodes[1];
+    const pkt = await makePacket(peer.identity, 'broadcast', 'public', 5, { text: 'Проверка канала от ' + peer.name });
+    await originate(peer, pkt);
+  };
 
-  startLoops();
+  document.getElementById('formDm').onsubmit = async (e) => {
+    e.preventDefault();
+    const inp = document.getElementById('inputDm');
+    const text = inp.value.trim();
+    const peer = nodes.find(n => x.id === document.getElementById('dmPeerSelect').value);
+    if (!text || !peer) return;
+    inp.value = '';
+    const cipher = await encryptDm(nodes[0].identity.ecdh.privateKey, peer.identity.ecdhPub, text);
+    const pkt = await makePacket(nodes[0].identity, peer.identity.ecdhPub, 'dm', 5, cipher);
+    pushUiMessage(pkt, text, nodes[0].name, { local: true });
+    await originate(nodes[0], pkt);
+  };
 
-  // Первый обмен с ретранслятором — чтобы «облако» не пустовало
-  setTimeout(() => {
-    for (const n of state.nodes.values()) if (n.gateway && n.online) gatewaySync(n);
-  }, 1500);
-}
+  document.getElementById('btnGps').onclick = () => {
+    if (!navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition(pos => {
+      document.getElementById('sosLat').value = pos.coords.latitude.toFixed(5);
+      document.getElementById('sosLon').value = pos.coords.longitude.toFixed(5);
+    });
+  };
 
-init().catch(err => {
-  console.error(err);
-  document.body.insertAdjacentHTML('beforeend',
-    '<div style="padding:20px;color:#ff4d5e;font-family:monospace">Ошибка инициализации: ' +
-    esc(err.message) + '</div>');
-});
+  document.getElementById('btnSendSos').onclick = async () => {
+    const lat = Number(document.getElementById('sosLat').value);
+    const lon = Number(document.getElementById('sosLon').value);
+    const text = document.getElementById('sosText').value.trim() || 'SOS';
+    const coords = Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : undefined;
+    const pkt = await makePacket(nodes[0].identity, 'broadcast', 'sos', 7, { text, coords });
+    pushUiMessage(pkt, text, nodes[0].name, { local: true });
+    await originate(nodes[0], pkt);
+  };
+
+  document.getElementById('radiusRange').oninput = (e) => {
+    radioRadius = Number(e.target.value);
+    document.getElementById('radiusVal').textContent = radioRadius;
+    renderNodes();
+  };
+
+  document.getElementById('btnMove').onclick = () => {
+    moving = !moving;
+    document.getElementById('btnMove').textContent = moving ? 'Пауза' : 'Движение';
+  };
+  document.getElementById('btnFlush').onclick = flushAll;
+  document.getElementById('btnRadioScan').onclick = () => { scanJitter++; renderScanner(); };
+  document.getElementById('btnClearLog').onclick = () => { logs = []; renderLogs(); };
+
+  document.getElementById('btnBleScan').onclick = async () => {
+    const box = document.getElementById('bleNotice');
+    box.classList.remove('hidden');
+    if (!navigator.bluetooth) {
+      box.textContent = 'В iOS Safari Web Bluetooth отключён. Для прямого BLE на iPhone откройте сайт через браузер Bluefy или используйте шлюз Cloudflare KV.';
+      return;
+    }
+    try {
+      const dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true });
+      box.textContent = `Найдено BLE-устройство: ${dev.name || 'Без имени'} (${dev.id})`;
+    } catch (err) {
+      box.textContent = 'Сканирование отменено или недоступно: ' + err.message;
+    }
+  };
+
+  document.getElementById('btnRelaySync').onclick = async () => {
+    const url = document.getElementById('relayUrl').value.trim().replace(/\/+$/, '');
+    const gws = nodes.filter(n => n.online && n.gateway);
+    if (!gws.length) return;
+    let pulled = [];
+    if (!url) {
+      pulled = Array.from(KV_MOCK.values());
+    } else {
+      const r = await fetch(url + '/pull?limit=40').then(x => x.json()).catch(() => ({ packets: [] }));
+      pulled = r.packets || [];
+    }
+    for (const gw of gws) {
+      for (const pkt of pulled) await receive(gw, pkt, null, true);
+    }
+    document.getElementById('relayInfo').textContent = `Синхронизировано пакетов: ${pulled.length}`;
+  };
+
+  document.getElementById('btnRotateKeys').onclick = () => {
+    localStorage.removeItem(LS_KEY);
+    location.reload();
+  };
+
+  setInterval(() => {
+    if (!moving) return;
+    for (const n of nodes) {
+      if (n.isLocal || !n.online) continue;
+      n.x += n.vx * 2; n.y += n.vy * 2;
+      if (n.x < 30 || n.x > 690) n.vx *= -1;
+      if (n.y < 30 || n.y > 370) n.vy *= -1;
+    }
+    drawCanvas();
+    flushAll();
+  }, 150);
+
+  let drag = null;
+  const cvs = document.getElementById('meshCanvas');
+  cvs.onpointerdown = (e) => {
+    const r = cvs.getBoundingClientRect();
+    const x = (e.clientX - r.left) * (cvs.width / r.width);
+    const y = (e.clientY - r.top) * (cvs.height / r.height);
+    drag = nodes.find(n => Math.hypot(n.x - x, n.y - y) < 24) || null;
+  };
+  cvs.onpointermove = (e) => {
+    if (!drag) return;
+    const r = cvs.getBoundingClientRect();
+    drag.x = Math.max(20, Math.min(700, (e.clientX - r.left) * (cvs.width / r.width)));
+    drag.y = Math.max(20, Math.min(380, (e.clientY - r.top) * (cvs.height / r.height)));
+    drawCanvas();
+  };
+  cvs.onpointerup = () => { drag = null; renderNodes(); };
+
+  init();
+})();
 </script>
 </body>
 </html>
