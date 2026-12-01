@@ -61,7 +61,7 @@
     .meta { font-size: 11px; color: var(--muted); }
     input, select, textarea {
       width: 100%; min-height: 42px; padding: 8px 11px; border-radius: 9px;
-      border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 14px;
+      border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 16px;
     }
     .composer { display: flex; gap: 8px; margin-top: 10px; }
     .composer input { flex: 1; }
@@ -243,7 +243,6 @@
 (() => {
   'use strict';
 
-  // Fullscreen Telegram Mini App + защита строки времени и сотовой связи iPhone
   const tg = window.Telegram && window.Telegram.WebApp;
   if (tg) {
     const applySafe = () => {
@@ -254,12 +253,14 @@
     };
     tg.ready();
     tg.expand();
+    tg.disableVerticalSwipes && tg.disableVerticalSwipes();
     tg.setHeaderColor && tg.setHeaderColor('#111720');
     tg.setBackgroundColor && tg.setBackgroundColor('#0b0f14');
     try { tg.requestFullscreen && tg.requestFullscreen(); } catch {}
     applySafe();
     tg.onEvent && tg.onEvent('safeAreaChanged', applySafe);
     tg.onEvent && tg.onEvent('contentSafeAreaChanged', applySafe);
+    tg.onEvent && tg.onEvent('fullscreenChanged', applySafe);
   }
 
   const LS_KEY = 'meshchat_single_id_v1';
@@ -782,7 +783,7 @@
     e.preventDefault();
     const inp = document.getElementById('inputDm');
     const text = inp.value.trim();
-    const peer = nodes.find(n => x.id === document.getElementById('dmPeerSelect').value);
+    const peer = nodes.find(n => n.id === document.getElementById('dmPeerSelect').value);
     if (!text || !peer) return;
     inp.value = '';
     const cipher = await encryptDm(nodes[0].identity.ecdh.privateKey, peer.identity.ecdhPub, text);
