@@ -125,13 +125,15 @@ async function createRelayBroadcastPacket(env, text) {
   return { ...base, ttl: 5, initialTtl: 5, sig: bufToB64Url(sigBuf) };
 }
 
-async function sendTelegramMessage(env, chatId, text) {
+async function sendTelegramMessage(env, chatId, text, replyMarkup) {
   const token = getBotToken(env);
   if (!token || !chatId) return;
+  const payload = { chat_id: chatId, text };
+  if (replyMarkup) payload.reply_markup = replyMarkup;
   await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ chat_id: chatId, text }),
+    body: JSON.stringify(payload),
   }).catch(() => {});
 }
 
@@ -156,9 +158,45 @@ export default {
     const botToken = getBotToken(env);
     const adminChat = getAdminChatId(env);
 
+    if (req.method === 'GET' && url.pathname === '/health') {
+      let kvOk = false;
+      let packetCount = 0;
+      try {
+        const list = await env.MESH_KV.list({ prefix: 'pkt:', limit: 100 });
+        kvOk = true;
+        packetCount = list.keys.length;
+      } catch {
+        kvOk = false;
+      }
+
+      let webhookInfo = null;
+      if (botToken) {
+        const infoResp = await fetch(`https://api.telegram.org/bot${botToken}/getWebhookInfo`)
+          .then((r) => r.json())
+          .catch(() => null);
+        if (infoResp && infoResp.result) {
+          webhookInfo = {
+            url: infoResp.result.url,
+            pending_update_count: infoResp.result.pending_update_count,
+            last_error_message: infoResp.result.last_error_message || null,
+          };
+        }
+      }
+
+      return json({
+        ok: true,
+        hasBotToken: Boolean(botToken),
+        hasChatId: Boolean(adminChat),
+        hasAssets: Boolean(env.ASSETS),
+        kvOk,
+        packetCount,
+        webhookInfo,
+      });
+    }
+
     if (req.method === 'GET' && url.pathname === '/setup-webhook') {
       if (!botToken) {
-        return json({ ok: false, error: 'Секрет BOT_TOKEN / TG_BOT_TOKEN не задан в Cloudflare' }, 400);
+        return json({ ok: false, error: 'Секрет TG_BOT_TOKEN не задан в Cloudflare' }, 400);
       }
       const secretToken = await deriveWebhookSecret(botToken);
       const webhookUrl = `${url.origin}/tg-webhook`;
@@ -172,22 +210,50 @@ export default {
     }
 
     if (req.method === 'POST' && url.pathname === '/tg-webhook') {
-      if (!botToken) return new Response('Missing BOT_TOKEN', { status: 500 });
+      if (!botToken) return new Response('Missing TG_BOT_TOKEN', { status: 500 });
       const expectedSecret = await deriveWebhookSecret(botToken);
       if (req.headers.get('X-Telegram-Bot-Api-Secret-Token') !== expectedSecret) {
         return new Response('Forbidden', { status: 403 });
       }
 
       const update = await req.json().catch(() => ({}));
+
+      if (update.pre_checkout_query) {
+        await fetch(`https://api.telegram.org/bot${botToken}/answerPreCheckoutQuery`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            pre_checkout_query_id: update.pre_checkout_query.id,
+            ok: true,
+          }),
+        }).catch(() => {});
+        return new Response('OK', { status: 200 });
+      }
+
       const msg = update.message;
-      if (!msg || !msg.text) return new Response('OK', { status: 200 });
+      if (!msg) return new Response('OK', { status: 200 });
 
       const chatId = String(msg.chat.id);
+      if (msg.successful_payment) {
+        const stars = msg.successful_payment.total_amount;
+        await sendTelegramMessage(
+          env,
+          chatId,
+          `Спасибо за поддержку meshchat! Получено звёзд: ${stars} ⭐️`
+        );
+        return new Response('OK', { status: 200 });
+      }
+
+      if (!msg.text) return new Response('OK', { status: 200 });
+
       if (msg.text === '/start' || msg.text === '/id') {
         await sendTelegramMessage(
           env,
           chatId,
-          `meshchat шлюз подключён.\nВаш CHAT_ID: ${chatId}\nКоманды: /status или любой текст для отправки в эфир meshchat.`
+          `meshchat шлюз подключён.\nВаш CHAT_ID: ${chatId}\nКоманды: /status или любой текст для отправки в эфир meshchat.`,
+          {
+            inline_keyboard: [[{ text: 'Открыть meshchat', web_app: { url: url.origin } }]],
+          }
         );
         return new Response('OK', { status: 200 });
       }
@@ -205,8 +271,37 @@ export default {
       const pkt = await createRelayBroadcastPacket(env, `[Telegram] ${msg.text}`);
       const ttlSeconds = Number(env.PACKET_TTL_SEC || 3600);
       await env.MESH_KV.put('pkt:' + pkt.id, JSON.stringify(pkt), { expirationTtl: ttlSeconds });
-      await sendTelegramMessage(env, chatId, `Отправлено в meshchat (${pkt.id.slice(0, 8)})`);
+      await sendTelegramMessage(env, chatId, `Отправлено в meshchat (ID: ${pkt.id.slice(0, 8)})`);
       return new Response('OK', { status: 200 });
+    }
+
+    if (req.method === 'POST' && url.pathname === '/create-stars-invoice') {
+      if (!botToken) {
+        return json({ ok: false, error: 'TG_BOT_TOKEN не задан в Cloudflare' }, 400);
+      }
+      const body = await req.json().catch(() => ({}));
+      const amount = Math.floor(Number(body.amount || 50));
+      if (!Number.isFinite(amount) || amount < 1 || amount > 10000) {
+        return json({ ok: false, error: 'Укажите сумму от 1 до 10000 звёзд' }, 400);
+      }
+
+      const resp = await fetch(`https://api.telegram.org/bot${botToken}/createInvoiceLink`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: 'Поддержка meshchat',
+          description: 'Донат на развитие гибридного mesh-мессенджера',
+          payload: `meshchat_stars_${amount}_${Date.now()}`,
+          provider_token: '',
+          currency: 'XTR',
+          prices: [{ label: 'Поддержка проекта', amount }],
+        }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!data.ok || !data.result) {
+        return json({ ok: false, error: data.description || 'Не удалось создать счёт' }, 500);
+      }
+      return json({ ok: true, invoiceLink: data.result });
     }
 
     if (req.method === 'POST' && url.pathname === '/push') {
@@ -243,6 +338,10 @@ export default {
 
       packets.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
       return json({ packets });
+    }
+
+    if (env.ASSETS) {
+      return env.ASSETS.fetch(req);
     }
 
     return new Response('meshchat relay ready', { status: 200, headers: CORS_HEADERS });
