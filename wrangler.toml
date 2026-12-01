@@ -1,9 +1,13 @@
-name = "meshchat-relay"
+name = "meshchat"
 main = "worker/relay-worker.js"
 compatibility_date = "2026-12-01"
 
-# Если используете автодеплой из GitHub, ID базы можно указать здесь
-# или привязать MESH_KV в панели Cloudflare (Settings -> Bindings).
+[vars]
+PACKET_TTL_SEC = "3600"
+
+[observability]
+enabled = true
+
 [[kv_namespaces]]
 binding = "MESH_KV"
 id = "932eddfcdb3b4ee3b11fb54cb4fbedaf"
