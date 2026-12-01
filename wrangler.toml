@@ -11,3 +11,6 @@ enabled = true
 [[kv_namespaces]]
 binding = "MESH_KV"
 id = "932eddfcdb3b4ee3b11fb54cb4fbedaf"
+[assets]
+directory = "./public"
+binding = "ASSETS"
