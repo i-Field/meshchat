@@ -4,7 +4,19 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Headers': 'Content-Type',
 };
 
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      ...CORS_HEADERS,
+      'Content-Type': 'application/json; charset=utf-8',
+    },
+  });
+}
+
 const enc = new TextEncoder();
+const getBotToken = (env) => env.TG_BOT_TOKEN || env.BOT_TOKEN || '';
+const getAdminChatId = (env) => String(env.TG_CHAT_ID || env.CHAT_ID || '');
 
 function bufToB64Url(buf) {
   const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
@@ -55,7 +67,6 @@ async function verifyPacketSignature(p) {
   }
 }
 
-// Ключ вебхука жёстко привязан к TG_BOT_TOKEN через SHA-256
 async function deriveWebhookSecret(botToken) {
   const digest = await crypto.subtle.digest('SHA-256', enc.encode('meshchat-tg-hook:' + botToken));
   return Array.from(new Uint8Array(digest))
@@ -64,7 +75,6 @@ async function deriveWebhookSecret(botToken) {
     .slice(0, 48);
 }
 
-// Постоянный ECDSA-ключ бота-шлюза в MESH_KV (чтобы сообщения из Telegram проходили проверку подписи)
 async function getOrCreateRelayIdentity(env) {
   const saved = await env.MESH_KV.get('cfg:relay_ecdsa_v1', { type: 'json' });
   if (saved) {
@@ -116,8 +126,9 @@ async function createRelayBroadcastPacket(env, text) {
 }
 
 async function sendTelegramMessage(env, chatId, text) {
-  if (!env.TG_BOT_TOKEN || !chatId) return;
-  await fetch(`https://api.telegram.org/bot${env.TG_BOT_TOKEN}/sendMessage`, {
+  const token = getBotToken(env);
+  if (!token || !chatId) return;
+  await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ chat_id: chatId, text }),
@@ -125,12 +136,14 @@ async function sendTelegramMessage(env, chatId, text) {
 }
 
 async function notifyTelegramSos(env, packet) {
-  if (!env.TG_BOT_TOKEN || !env.TG_CHAT_ID) return;
+  const token = getBotToken(env);
+  const adminChat = getAdminChatId(env);
+  if (!token || !adminChat) return;
   if (packet.priority !== 'sos') return;
   const p = packet.payload || {};
   const coords = p.coords ? `\nКоординаты: ${p.coords.lat}, ${p.coords.lon}` : '';
   const text = `SOS в meshchat\nУзел: ${packet.senderId}\nСообщение: ${p.text || 'SOS'}${coords}`;
-  await sendTelegramMessage(env, env.TG_CHAT_ID, text);
+  await sendTelegramMessage(env, adminChat, text);
 }
 
 export default {
@@ -140,33 +153,27 @@ export default {
     }
 
     const url = new URL(req.url);
+    const botToken = getBotToken(env);
+    const adminChat = getAdminChatId(env);
 
-    // 1. Привязка вебхука (откройте один раз в Safari: https://ваш-воркер.workers.dev/setup-webhook)
     if (req.method === 'GET' && url.pathname === '/setup-webhook') {
-      if (!env.TG_BOT_TOKEN) {
-        return Response.json(
-          { ok: false, error: 'Секрет TG_BOT_TOKEN не задан в Cloudflare' },
-          { status: 400, headers: CORS_HEADERS }
-        );
+      if (!botToken) {
+        return json({ ok: false, error: 'Секрет BOT_TOKEN / TG_BOT_TOKEN не задан в Cloudflare' }, 400);
       }
-      const secretToken = await deriveWebhookSecret(env.TG_BOT_TOKEN);
+      const secretToken = await deriveWebhookSecret(botToken);
       const webhookUrl = `${url.origin}/tg-webhook`;
-      const tgResp = await fetch(`https://api.telegram.org/bot${env.TG_BOT_TOKEN}/setWebhook`, {
+      const tgResp = await fetch(`https://api.telegram.org/bot${botToken}/setWebhook`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url: webhookUrl, secret_token: secretToken }),
       });
       const data = await tgResp.json().catch(() => ({}));
-      return Response.json(
-        { ok: Boolean(data.ok), description: data.description, webhookUrl },
-        { headers: CORS_HEADERS }
-      );
+      return json({ ok: Boolean(data.ok), description: data.description, webhookUrl });
     }
 
-    // 2. Входящие сообщения и команды от Telegram-бота
     if (req.method === 'POST' && url.pathname === '/tg-webhook') {
-      if (!env.TG_BOT_TOKEN) return new Response('Missing TG_BOT_TOKEN', { status: 500 });
-      const expectedSecret = await deriveWebhookSecret(env.TG_BOT_TOKEN);
+      if (!botToken) return new Response('Missing BOT_TOKEN', { status: 500 });
+      const expectedSecret = await deriveWebhookSecret(botToken);
       if (req.headers.get('X-Telegram-Bot-Api-Secret-Token') !== expectedSecret) {
         return new Response('Forbidden', { status: 403 });
       }
@@ -180,12 +187,12 @@ export default {
         await sendTelegramMessage(
           env,
           chatId,
-          `meshchat шлюз подключён.\nВаш TG_CHAT_ID: ${chatId}\nКоманды: /status или любой текст для отправки в эфир meshchat.`
+          `meshchat шлюз подключён.\nВаш CHAT_ID: ${chatId}\nКоманды: /status или любой текст для отправки в эфир meshchat.`
         );
         return new Response('OK', { status: 200 });
       }
 
-      if (env.TG_CHAT_ID && chatId !== String(env.TG_CHAT_ID)) {
+      if (adminChat && chatId !== adminChat) {
         return new Response('OK', { status: 200 });
       }
 
@@ -202,7 +209,6 @@ export default {
       return new Response('OK', { status: 200 });
     }
 
-    // 3. Приём пакетов из браузера (без пароля — проверяется ECDSA-подпись пакета)
     if (req.method === 'POST' && url.pathname === '/push') {
       const body = await req.json().catch(() => ({}));
       const packets = Array.isArray(body.packets) ? body.packets : [];
@@ -222,10 +228,9 @@ export default {
         stored++;
       }
 
-      return Response.json({ ok: true, stored }, { headers: CORS_HEADERS });
+      return json({ ok: true, stored });
     }
 
-    // 4. Выдача пакетов
     if (req.method === 'GET' && url.pathname === '/pull') {
       const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit') || 40)));
       const list = await env.MESH_KV.list({ prefix: 'pkt:', limit });
@@ -237,7 +242,7 @@ export default {
       }
 
       packets.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
-      return Response.json({ packets }, { headers: CORS_HEADERS });
+      return json({ packets });
     }
 
     return new Response('meshchat relay ready', { status: 200, headers: CORS_HEADERS });
