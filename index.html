@@ -9,7 +9,6 @@
     :root {
       --bg: #05080d;
       --surface: rgba(13, 18, 26, 0.82);
-      --surface-solid: #0d121a;
       --surface2: rgba(23, 31, 43, 0.88);
       --border: rgba(148, 163, 184, 0.14);
       --border-holo: rgba(56, 189, 248, 0.28);
@@ -30,7 +29,6 @@
       background: var(--bg); color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
     }
-    /* Голографическое свечение по краям экрана (Apple Intelligence x Tactical HUD) */
     .holo-frame {
       position: fixed; inset: 0; pointer-events: none; z-index: 9999;
       box-shadow:
@@ -91,6 +89,7 @@
       white-space: nowrap; transition: border-color 0.15s, transform 0.1s;
     }
     .btn:active { transform: scale(0.97); }
+    .btn.selected { border-color: var(--warn); background: rgba(245, 158, 11, 0.18); color: #fde68a; }
     .btn-primary {
       background: linear-gradient(135deg, #2dd4bf, #38bdf8);
       color: #05080d; border-color: transparent;
@@ -170,7 +169,7 @@
       background: rgba(5, 8, 13, 0.9); border: 1px solid var(--border); padding: 8px; border-radius: 8px;
       font-size: 11px; overflow-x: auto; white-space: pre-wrap; word-break: break-all;
     }
-    .stars-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0; }
+    .stars-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 12px 0; }
   </style>
 </head>
 <body>
@@ -303,15 +302,15 @@
           <strong style="font-size:15px;">ПОДДЕРЖАТЬ ПРОЕКТ ⭐️</strong>
           <button class="btn" id="btnCloseDonate">Назад</button>
         </div>
-        <p class="meta" style="margin-top:6px;">Безопасный перевод через Telegram Stars (XTR) на развитие meshchat.</p>
-        <div class="stars-grid">
-          <button class="btn" onclick="window.__setStars(25)">25 ★</button>
-          <button class="btn" onclick="window.__setStars(50)">50 ★</button>
-          <button class="btn" onclick="window.__setStars(100)">100 ★</button>
-          <button class="btn" onclick="window.__setStars(250)">250 ★</button>
+        <p class="meta" style="margin-top:6px;">Выберите тариф цифровой поддержки через Telegram Stars (XTR). Поддержка: /paysupport, условия: /terms.</p>
+        <div class="stars-grid" id="starsGrid">
+          <button class="btn" data-tier="25" onclick="window.__setStars(25)">25 ★</button>
+          <button class="btn selected" data-tier="50" onclick="window.__setStars(50)">50 ★</button>
+          <button class="btn" data-tier="100" onclick="window.__setStars(100)">100 ★</button>
+          <button class="btn" data-tier="250" onclick="window.__setStars(250)">250 ★</button>
+          <button class="btn" data-tier="500" onclick="window.__setStars(500)">500 ★</button>
         </div>
-        <input id="starsAmount" type="number" min="1" max="10000" value="50" />
-        <button class="btn btn-warn" id="btnPayStars" style="width:100%; margin-top:10px;">Отправить 50 ★</button>
+        <button class="btn btn-warn" id="btnPayStars" style="width:100%; margin-top:4px;">Отправить 50 ★</button>
         <div id="donateStatus" class="meta" style="margin-top:8px;"></div>
       </div>
     </section>
@@ -378,6 +377,7 @@
   let radioRadius = 250;
   let moving = false;
   let scanJitter = 0;
+  let selectedStars = 50;
 
   const b64u = (buf) => {
     const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
@@ -714,7 +714,6 @@
     ctx.fillStyle = '#04070b';
     ctx.fillRect(0, 0, c.width, c.height);
 
-    // Тактическая сетка радара
     ctx.strokeStyle = 'rgba(56, 189, 248, 0.06)';
     ctx.lineWidth = 1;
     for (let gx = 40; gx < c.width; gx += 40) {
@@ -779,7 +778,8 @@
     switchTab('dm');
   };
   window.__setStars = (val) => {
-    document.getElementById('starsAmount').value = val;
+    selectedStars = val;
+    document.querySelectorAll('#starsGrid button').forEach(b => b.classList.toggle('selected', Number(b.dataset.tier) === val));
     document.getElementById('btnPayStars').textContent = `Отправить ${val} ★`;
   };
 
@@ -851,29 +851,30 @@
   document.getElementById('btnCloseDonate').onclick = () => switchTab('broadcast');
   document.getElementById('btnToggleSelfOnline').onclick = () => window.__toggleOn(nodes[0].id);
 
-  document.getElementById('starsAmount').oninput = (e) => {
-    const v = Number(e.target.value) || 0;
-    document.getElementById('btnPayStars').textContent = `Отправить ${v} ★`;
-  };
-
   document.getElementById('btnPayStars').onclick = async () => {
-    const amount = Math.floor(Number(document.getElementById('starsAmount').value || 50));
     const st = document.getElementById('donateStatus');
+    if (!tg || !tg.initData) {
+      st.textContent = 'Откройте мини-приложение внутри Telegram-бота для оплаты звёздами.';
+      return;
+    }
     const url = document.getElementById('relayUrl').value.trim().replace(/\/+$/, '') || 'https://meshchat.qx420.workers.dev';
     st.textContent = 'Создаём счёт Telegram Stars...';
     try {
       const res = await fetch(url + '/create-stars-invoice', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount })
+        body: JSON.stringify({
+          itemId: 'support_' + selectedStars,
+          initData: tg.initData
+        })
       }).then(r => r.json());
       if (!res.ok || !res.invoiceLink) throw new Error(res.error || 'Ошибка счёта');
-      if (tg && typeof tg.openInvoice === 'function') {
+      if (typeof tg.openInvoice === 'function') {
         tg.openInvoice(res.invoiceLink, (status) => {
           st.textContent = status === 'paid' ? 'Спасибо за поддержку звёздами!' : 'Статус: ' + status;
         });
       } else {
-        st.innerHTML = `<a href="${esc(res.invoiceLink)}" target="_blank" style="color:#f59e0b;">Открыть счёт в Telegram (${amount} ★)</a>`;
+        st.innerHTML = `<a href="${esc(res.invoiceLink)}" target="_blank" style="color:#f59e0b;">Открыть счёт в Telegram (${selectedStars} ★)</a>`;
       }
     } catch (err) {
       st.textContent = 'Ошибка: ' + err.message;
