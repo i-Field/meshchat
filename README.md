@@ -1,43 +1,47 @@
-# meshchat
-Гибридный офлайн/онлайн mesh-мессенджер в одном HTML-файле: Web Crypto (ECDSA + ECDH), store-and-forward, симулятор сети, шлюз в интернет через Cloudflare Worker + KV.
-# meshchat
+# meshchat — Hybrid Tactical Mesh Messenger
 
-> Гибридный офлайн/онлайн mesh-мессенджер в одном HTML-файле. Вдохновлён Bitchat.
-
-[![Single file](https://img.shields.io/badge/single--file-yes-35d399)](#)
-[![Web Crypto](https://img.shields.io/badge/Web%20Crypto-ECDSA%20%2B%20ECDH-4aa8ff)](#)
-[![License](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
-[![No build](https://img.shields.io/badge/build-none-lightgrey)](#)
-
-MVP mesh-чата, который работает без сборщиков и бэкенда: один `index.html`,
-браузерное шифрование, симулятор mesh-сети и опциональный шлюз в интернет
-через Cloudflare Worker + KV.
+Гибридный шифрованный mesh-мессенджер в формате **Telegram Mini App** и веб-приложения на базе **Cloudflare Workers + KV** и **Web Crypto API**.
 
 ## Возможности
 
-- 🔐 **Идентичность и E2E.** ECDSA (подпись) + ECDH (шифрование) через Web Crypto,
-  ключи хранятся в `localStorage`. DM шифруются AES-GCM.
-- 📦 **Единый формат пакета** с `id`, `ttl`, `priority`, `timestamp` и подписью.
-- 🔁 **Store-and-Forward.** Офлайн-очередь, повторная доставка, дедупликация по `id`.
-- 🕸 **Симулятор сети.** 5–7 виртуальных узлов, радиус связи, движение, онлайн/офлайн.
-- 🌐 **Шлюз в интернет.** Узел со статусом Gateway синхронизируется с ретранслятором
-  (интерфейс под Cloudflare Worker + KV: `/push` и `/pull`).
-- 🆘 **SOS-маяк.** Высокий приоритет, увеличенный TTL, координаты (если разрешены).
-- 📊 **Журнал пакетов.** Кто переслал, сколько хопов, какой TTL остался.
-- 📱 **Тёмный адаптивный UI.** Оптимизирован под смартфон.
+- **Криптография (Web Crypto API):**
+  - Подпись всех пакетов алгоритмом **ECDSA P-256** (проверка на узлах и на ретрансляторе).
+  - Сквозное шифрование личных сообщений (DM) по схеме **ECDH P-256 + HKDF + AES-GCM-256**.
+- **Mesh-топология и Store-and-Forward:**
+  - Интерактивный радар на 7 узлов с настройкой радиуса связи и проверкой дублей / TTL.
+  - Буферизация пакетов (S&F) при отсутствии связи и автоматическая доставка при появлении соседа.
+  - Радиосканер (RSSI / SNR) и диагностика **Web Bluetooth** *(на iOS для прямого BLE требуется браузер Bluefy, т.к. Safari и Telegram WebView отключают Web Bluetooth)*.
+- **Экстренный маяк SOS:** передача приоритетных пакетов (`TTL: 7`) с GPS-координатами и уведомлением в Telegram.
+- **Облачный шлюз Cloudflare KV + Telegram-бот:**
+  - Автоматическая синхронизация публичного эфира между устройствами каждые 8 секунд (`/push`, `/pull`).
+  - Двусторонний шлюз с Telegram-ботом и диагностика `/health`.
+- **Telegram Stars (`XTR`):**
+  - Поддержка проекта звёздами с проверкой подписи `Telegram.WebApp.initData` (HMAC-SHA256), серверным каталогом тарифов (`25 / 50 / 100 / 250 / 500 ★`), проверкой `pre_checkout_query` и сохранением `telegram_payment_charge_id`.
 
-## Скриншоты
+## Структура проекта
 
-| Эфир | Личные | SOS | Узлы |
-|------|--------|-----|------|
-| ![](screenshots/broadcast.png) | ![](screenshots/dm.png) | ![](screenshots/sos.png) | ![](screenshots/nodes.png) |
+- `index.html` — клиентское приложение (Tactical HUD UI, Web Crypto, симулятор, Telegram Mini App SDK).
+- `relay-worker.js` — Cloudflare Worker (раздача `index.html`, API `/push`, `/pull`, `/health`, `/setup-webhook`, `/tg-webhook`, `/create-stars-invoice`).
+- `wrangler.toml` — конфигурация деплоя в Cloudflare Workers и привязка `MESH_KV`.
 
-## Быстрый старт
+## Настройка Cloudflare Secrets
 
-Web Crypto работает только в безопасном контексте (`https://` или `http://localhost`).
+В панели **Cloudflare Workers → Settings → Variables and Secrets** задаются runtime-секреты (в Git не хранятся):
 
-```bash
-git clone https://github.com/<user>/meshchat.git
-cd meshchat
-python3 -m http.server 8080
-# открыть http://localhost:8080
+- `TG_BOT_TOKEN` — токен Telegram-бота от `@BotFather`.
+- `TG_CHAT_ID` *(опционально)* — ваш Telegram Chat ID для получения SOS-оповещений и ограничения отправки сообщений из бота в эфир.
+
+## Команды Telegram-бота
+
+- `/start` — запуск шлюза и кнопка открытия Mini App.
+- `/status` — количество активных пакетов в `MESH_KV`.
+- `/paysupport` — поддержка и правила возврата по платежам Telegram Stars.
+- `/terms` — условия использования сервиса.
+- `/id` — показать ваш Telegram Chat ID.
+
+## Первичная привязка вебхука и меню команд
+
+После деплоя откройте один раз в браузере:
+
+```text
+https://meshchat.qx420.workers.dev/setup-webhook
