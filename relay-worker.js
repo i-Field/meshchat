@@ -20,6 +20,22 @@ const enc = new TextEncoder();
 const getBotToken = (env) => env.TG_BOT_TOKEN || env.BOT_TOKEN || '';
 const getAdminChatId = (env) => String(env.TG_CHAT_ID || env.CHAT_ID || '');
 
+const STARS_CATALOG = {
+  support_25: { amount: 25, title: 'Поддержка meshchat (25 ★)', description: 'Цифровая поддержка развития meshchat' },
+  support_50: { amount: 50, title: 'Поддержка meshchat (50 ★)', description: 'Цифровая поддержка развития meshchat' },
+  support_100: { amount: 100, title: 'Поддержка meshchat (100 ★)', description: 'Цифровая поддержка развития meshchat' },
+  support_250: { amount: 250, title: 'Поддержка meshchat (250 ★)', description: 'Цифровая поддержка развития meshchat' },
+  support_500: { amount: 500, title: 'Поддержка meshchat (500 ★)', description: 'Цифровая поддержка развития meshchat' },
+};
+
+const BOT_COMMANDS = [
+  { command: 'start', description: 'Запустить шлюз и открыть meshchat' },
+  { command: 'status', description: 'Проверить пакеты в сети' },
+  { command: 'paysupport', description: 'Поддержка по оплате Telegram Stars' },
+  { command: 'terms', description: 'Условия использования и возвратов' },
+  { command: 'id', description: 'Показать ваш Telegram Chat ID' },
+];
+
 function bufToB64Url(buf) {
   const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
   let bin = '';
@@ -33,6 +49,78 @@ function b64UrlToBuf(b64url) {
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
+}
+
+function toHex(bytes) {
+  return Array.from(bytes).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function timingSafeEqualStr(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+async function hmacSha256Raw(keyData, msg) {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    typeof keyData === 'string' ? enc.encode(keyData) : keyData,
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  return new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(msg)));
+}
+
+async function verifyTelegramInitData(initData, botToken) {
+  if (!initData || !botToken) return null;
+  const params = new URLSearchParams(initData);
+  const hash = params.get('hash');
+  if (!hash) return null;
+  params.delete('hash');
+
+  const authDate = Number(params.get('auth_date') || 0);
+  if (!Number.isFinite(authDate) || Math.abs(Date.now() / 1000 - authDate) > 86400) {
+    return null;
+  }
+
+  const dataCheckString = Array.from(params.entries())
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([k, v]) => `${k}=${v}`)
+    .join('\n');
+
+  const secretKey = await hmacSha256Raw('WebAppData', botToken);
+  const expectedHex = toHex(await hmacSha256Raw(secretKey, dataCheckString));
+  if (!timingSafeEqualStr(expectedHex, hash.toLowerCase())) return null;
+
+  try {
+    const user = JSON.parse(params.get('user') || 'null');
+    if (!user || !user.id) return null;
+    return user;
+  } catch {
+    return null;
+  }
+}
+
+async function signInvoicePayload(itemId, userId, botToken) {
+  const ts = Date.now();
+  const body = `${itemId}:${userId}:${ts}`;
+  const sig = toHex(await hmacSha256Raw('meshchat-xtr:' + botToken, body)).slice(0, 24);
+  return `${body}:${sig}`;
+}
+
+async function verifyInvoicePayload(payload, botToken) {
+  const parts = String(payload || '').split(':');
+  if (parts.length !== 4) return null;
+  const [itemId, userId, ts, sig] = parts;
+  const item = STARS_CATALOG[itemId];
+  if (!item || !userId || !ts || !sig) return null;
+  const expectedSig = toHex(
+    await hmacSha256Raw('meshchat-xtr:' + botToken, `${itemId}:${userId}:${ts}`)
+  ).slice(0, 24);
+  if (!timingSafeEqualStr(expectedSig, sig)) return null;
+  return { itemId, userId, item };
 }
 
 function canonicalPacketString(p) {
@@ -71,10 +159,7 @@ async function verifyPacketSignature(p) {
 
 async function deriveWebhookSecret(botToken) {
   const digest = await crypto.subtle.digest('SHA-256', enc.encode('meshchat-tg-hook:' + botToken));
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('')
-    .slice(0, 48);
+  return toHex(new Uint8Array(digest)).slice(0, 48);
 }
 
 async function getOrCreateRelayIdentity(env) {
@@ -97,10 +182,7 @@ async function getOrCreateRelayIdentity(env) {
   const ecdsaPub = bufToB64Url(await crypto.subtle.exportKey('raw', kp.publicKey));
   const privJwk = await crypto.subtle.exportKey('jwk', kp.privateKey);
   const digest = await crypto.subtle.digest('SHA-256', enc.encode(ecdsaPub));
-  const nodeId = Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('')
-    .slice(0, 8);
+  const nodeId = toHex(new Uint8Array(digest)).slice(0, 8);
 
   const record = { nodeId, ecdhPub: ecdsaPub, ecdsaPub, privJwk };
   await env.MESH_KV.put('cfg:relay_ecdsa_v1', JSON.stringify(record));
@@ -212,7 +294,20 @@ export default {
         body: JSON.stringify({ url: webhookUrl, secret_token: secretToken }),
       });
       const data = await tgResp.json().catch(() => ({}));
-      return json({ ok: Boolean(data.ok), description: data.description, webhookUrl });
+
+      const cmdResp = await fetch(`https://api.telegram.org/bot${botToken}/setMyCommands`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ commands: BOT_COMMANDS }),
+      });
+      const cmdData = await cmdResp.json().catch(() => ({}));
+
+      return json({
+        ok: Boolean(data.ok),
+        description: data.description,
+        commandsOk: Boolean(cmdData.ok),
+        webhookUrl,
+      });
     }
 
     if (req.method === 'POST' && url.pathname === '/tg-webhook') {
@@ -225,13 +320,25 @@ export default {
       const update = await req.json().catch(() => ({}));
 
       if (update.pre_checkout_query) {
+        const q = update.pre_checkout_query;
+        const verified = await verifyInvoicePayload(q.invoice_payload, botToken);
+        const validOrder =
+          Boolean(verified) &&
+          q.currency === 'XTR' &&
+          q.total_amount === verified.item.amount;
+
         await fetch(`https://api.telegram.org/bot${botToken}/answerPreCheckoutQuery`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            pre_checkout_query_id: update.pre_checkout_query.id,
-            ok: true,
-          }),
+          body: JSON.stringify(
+            validOrder
+              ? { pre_checkout_query_id: q.id, ok: true }
+              : {
+                  pre_checkout_query_id: q.id,
+                  ok: false,
+                  error_message: 'Некорректная цена или подпись счёта.',
+                }
+          ),
         }).catch(() => {});
         return new Response('OK', { status: 200 });
       }
@@ -241,25 +348,63 @@ export default {
 
       const chatId = String(msg.chat.id);
       if (msg.successful_payment) {
-        const stars = msg.successful_payment.total_amount;
+        const sp = msg.successful_payment;
+        const chargeId = String(sp.telegram_payment_charge_id || '');
+        const payKey = 'pay:' + chargeId;
+        if (chargeId && (await env.MESH_KV.get(payKey))) {
+          return new Response('OK', { status: 200 });
+        }
+        if (chargeId) {
+          await env.MESH_KV.put(
+            payKey,
+            JSON.stringify({
+              chargeId,
+              userId: msg.from ? String(msg.from.id) : chatId,
+              chatId,
+              currency: sp.currency,
+              amount: sp.total_amount,
+              payload: sp.invoice_payload,
+              createdAt: Date.now(),
+            })
+          );
+        }
         await sendTelegramMessage(
           env,
           chatId,
-          `Спасибо за поддержку meshchat! Получено звёзд: ${stars} ⭐️`
+          `Спасибо за поддержку meshchat! Получено: ${sp.total_amount} ⭐️\nID платежа для /paysupport: ${chargeId}`
         );
         return new Response('OK', { status: 200 });
       }
 
       if (!msg.text) return new Response('OK', { status: 200 });
+      const cmd = msg.text.split(' ')[0].split('@')[0];
 
-      if (msg.text === '/start' || msg.text === '/id') {
+      if (cmd === '/start' || cmd === '/id') {
         await sendTelegramMessage(
           env,
           chatId,
-          `meshchat шлюз подключён.\nВаш CHAT_ID: ${chatId}\nКоманды: /status или любой текст для отправки в эфир meshchat.`,
+          `meshchat шлюз подключён.\nВаш CHAT_ID: ${chatId}\nКоманды: /status, /paysupport, /terms или текст для отправки в эфир.`,
           {
             inline_keyboard: [[{ text: 'Открыть meshchat', web_app: { url: url.origin } }]],
           }
+        );
+        return new Response('OK', { status: 200 });
+      }
+
+      if (cmd === '/paysupport') {
+        await sendTelegramMessage(
+          env,
+          chatId,
+          'Поддержка по платежам Telegram Stars (meshchat):\n• Все переводы в XTR являются добровольной цифровой поддержкой проекта (без физических товаров и вывода в фиат/крипту).\n• Для запроса возврата напишите нам в этом боте с вашим ID платежа (telegram_payment_charge_id из квитанции) в течение 14 дней.'
+        );
+        return new Response('OK', { status: 200 });
+      }
+
+      if (cmd === '/terms') {
+        await sendTelegramMessage(
+          env,
+          chatId,
+          'Условия использования meshchat:\n1. Сервис предназначен для децентрализованного обмена сообщениями, криптографии ECDSA/AES-GCM и координации.\n2. Покупки за Telegram Stars (XTR) носят исключительно цифровой характер и не являются ставками, играми на деньги или обменом на валюту.\n3. Публичные пакеты в KV автоматически удаляются по истечении TTL (1 час).'
         );
         return new Response('OK', { status: 200 });
       }
@@ -268,7 +413,7 @@ export default {
         return new Response('OK', { status: 200 });
       }
 
-      if (msg.text === '/status') {
+      if (cmd === '/status') {
         const list = await env.MESH_KV.list({ prefix: 'pkt:' });
         await sendTelegramMessage(env, chatId, `Пакетов в MESH_KV: ${list.keys.length}`);
         return new Response('OK', { status: 200 });
@@ -286,21 +431,28 @@ export default {
         return json({ ok: false, error: 'TG_BOT_TOKEN не задан в Cloudflare' }, 400);
       }
       const body = await req.json().catch(() => ({}));
-      const amount = Math.floor(Number(body.amount || 50));
-      if (!Number.isFinite(amount) || amount < 1 || amount > 10000) {
-        return json({ ok: false, error: 'Укажите сумму от 1 до 10000 звёзд' }, 400);
+      const tgUser = await verifyTelegramInitData(body.initData, botToken);
+      if (!tgUser) {
+        return json({ ok: false, error: 'Требуется запуск внутри Telegram (неверная подпись initData)' }, 401);
       }
 
+      const itemId = String(body.itemId || `support_${Number(body.amount || 0)}`);
+      const item = STARS_CATALOG[itemId];
+      if (!item) {
+        return json({ ok: false, error: 'Выберите один из тарифов: 25, 50, 100, 250 или 500 ★' }, 400);
+      }
+
+      const signedPayload = await signInvoicePayload(itemId, String(tgUser.id), botToken);
       const resp = await fetch(`https://api.telegram.org/bot${botToken}/createInvoiceLink`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          title: 'Поддержка meshchat',
-          description: 'Донат на развитие гибридного mesh-мессенджера',
-          payload: `meshchat_stars_${amount}_${Date.now()}`,
+          title: item.title,
+          description: item.description,
+          payload: signedPayload,
           provider_token: '',
           currency: 'XTR',
-          prices: [{ label: 'Поддержка проекта', amount }],
+          prices: [{ label: item.title, amount: item.amount }],
         }),
       });
       const data = await resp.json().catch(() => ({}));
@@ -355,4 +507,3 @@ export default {
     });
   },
 };
-
