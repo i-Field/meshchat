@@ -36,6 +36,30 @@ const BOT_COMMANDS = [
   { command: 'id', description: 'Показать ваш Telegram Chat ID' },
 ];
 
+const SW_JS = `
+const CACHE = 'meshchat-offline-v1';
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/'])).catch(() => {}));
+  self.skipWaiting();
+});
+self.addEventListener('activate', (e) => {
+  e.waitUntil(self.clients.claim());
+});
+self.addEventListener('fetch', (e) => {
+  const u = new URL(e.request.url);
+  if (e.request.method !== 'GET' || u.origin !== self.location.origin) return;
+  if (u.pathname === '/' || u.pathname === '/index.html') {
+    e.respondWith(
+      fetch(e.request).then((res) => {
+        const copy = res.clone();
+        caches.open(CACHE).then((c) => c.put('/', copy)).catch(() => {});
+        return res;
+      }).catch(() => caches.match('/'))
+    );
+  }
+});
+`;
+
 function bufToB64Url(buf) {
   const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
   let bin = '';
@@ -244,6 +268,30 @@ export default {
 
     if (req.method === 'GET' && url.pathname === '/favicon.ico') {
       return new Response(null, { status: 204 });
+    }
+
+    if (req.method === 'GET' && url.pathname === '/sw.js') {
+      return new Response(SW_JS, {
+        status: 200,
+        headers: { 'Content-Type': 'application/javascript; charset=utf-8' },
+      });
+    }
+
+    if (req.method === 'GET' && url.pathname === '/manifest.webmanifest') {
+      return new Response(
+        JSON.stringify({
+          name: 'meshchat — Tactical Mesh OS',
+          short_name: 'meshchat',
+          start_url: '/',
+          display: 'standalone',
+          background_color: '#05080d',
+          theme_color: '#05080d',
+        }),
+        {
+          status: 200,
+          headers: { 'Content-Type': 'application/manifest+json; charset=utf-8' },
+        }
+      );
     }
 
     if (req.method === 'GET' && url.pathname === '/health') {
