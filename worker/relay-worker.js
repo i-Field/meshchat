@@ -1,3 +1,5 @@
+import indexHtml from './index.html';
+
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
@@ -158,6 +160,10 @@ export default {
     const botToken = getBotToken(env);
     const adminChat = getAdminChatId(env);
 
+    if (req.method === 'GET' && url.pathname === '/favicon.ico') {
+      return new Response(null, { status: 204 });
+    }
+
     if (req.method === 'GET' && url.pathname === '/health') {
       let kvOk = false;
       let packetCount = 0;
@@ -187,7 +193,7 @@ export default {
         ok: true,
         hasBotToken: Boolean(botToken),
         hasChatId: Boolean(adminChat),
-        hasAssets: Boolean(env.ASSETS),
+        hasHtml: Boolean(indexHtml),
         kvOk,
         packetCount,
         webhookInfo,
@@ -340,10 +346,12 @@ export default {
       return json({ packets });
     }
 
-    if (env.ASSETS) {
-      return env.ASSETS.fetch(req);
-    }
-
-    return new Response('meshchat relay ready', { status: 200, headers: CORS_HEADERS });
+    return new Response(indexHtml, {
+      status: 200,
+      headers: {
+        ...CORS_HEADERS,
+        'Content-Type': 'text/html; charset=utf-8',
+      },
+    });
   },
 };
