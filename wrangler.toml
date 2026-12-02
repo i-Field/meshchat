@@ -1,5 +1,5 @@
 name = "meshchat"
-main = "worker/relay-worker.js"
+main = "relay-worker.js"
 compatibility_date = "2026-12-01"
 
 [vars]
@@ -11,6 +11,3 @@ enabled = true
 [[kv_namespaces]]
 binding = "MESH_KV"
 id = "932eddfcdb3b4ee3b11fb54cb4fbedaf"
-[assets]
-directory = "./public"
-binding = "ASSETS"
