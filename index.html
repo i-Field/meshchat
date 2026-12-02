@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>meshchat — Tactical Mesh OS</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     :root {
@@ -52,6 +53,29 @@
       mask-composite: exclude;
       opacity: 0.78;
     }
+    .gate {
+      position: fixed; inset: 0; z-index: 9990;
+      background: rgba(5, 8, 13, 0.96);
+      backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
+      display: flex; align-items: center; justify-content: center;
+      padding: calc(16px + max(env(safe-area-inset-top, 0px), var(--tg-safe-top, 0px))) 16px calc(16px + max(env(safe-area-inset-bottom, 0px), var(--tg-safe-bottom, 0px)));
+    }
+    .gate-box {
+      width: 100%; max-width: 440px;
+      background: linear-gradient(180deg, rgba(16, 24, 36, 0.95), rgba(10, 15, 23, 0.96));
+      border: 1px solid rgba(56, 189, 248, 0.32);
+      border-radius: 16px; padding: 18px;
+      box-shadow: 0 0 40px rgba(45, 212, 191, 0.14);
+    }
+    .os-btn {
+      width: 100%; text-align: left; padding: 14px; border-radius: 12px;
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      background: rgba(9, 13, 20, 0.9); color: var(--text);
+      cursor: pointer; margin-top: 10px; display: block;
+    }
+    .os-btn.rec { border-color: rgba(45, 212, 191, 0.55); background: rgba(18, 28, 41, 0.95); }
+    .os-title { display: flex; align-items: center; justify-content: space-between; font-size: 15px; font-weight: 700; }
+    .os-badge { font-size: 10px; font-family: var(--mono); color: var(--accent); border: 1px solid rgba(45,212,191,0.35); padding: 2px 6px; border-radius: 5px; }
     .app {
       display: flex; flex-direction: column; height: 100dvh;
       max-width: 1100px; margin: 0 auto;
@@ -73,20 +97,20 @@
       flex-shrink: 0;
     }
     .brand-wrap { display: flex; flex-direction: column; gap: 1px; }
-    .brand-row { display: flex; align-items: center; gap: 7px; }
+    .brand-row { display: flex; align-items: center; gap: 6px; }
     .pulse-dot {
       width: 7px; height: 7px; border-radius: 2px; background: var(--accent);
       box-shadow: 0 0 10px var(--accent);
     }
     .brand { font-weight: 700; font-size: 15px; letter-spacing: 0.04em; text-transform: uppercase; }
-    .sub-tag { font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--cyan); opacity: 0.85; }
+    .sub-tag { font-size: 9px; letter-spacing: 0.10em; text-transform: uppercase; color: var(--cyan); opacity: 0.85; }
     .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
     .btn {
-      min-height: 36px; padding: 6px 10px; border-radius: 8px;
+      min-height: 36px; padding: 6px 9px; border-radius: 8px;
       border: 1px solid var(--border);
       background: var(--surface2); color: var(--text); font-size: 12px; font-weight: 600;
       cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
-      white-space: nowrap; transition: border-color 0.15s, transform 0.1s;
+      white-space: nowrap; text-decoration: none; transition: border-color 0.15s, transform 0.1s;
     }
     .btn:active { transform: scale(0.97); }
     .btn.selected { border-color: var(--warn); background: rgba(245, 158, 11, 0.18); color: #fde68a; }
@@ -174,6 +198,36 @@
 </head>
 <body>
 <div class="holo-frame" aria-hidden="true"></div>
+
+<!-- Стартовый выбор платформы перед запуском -->
+<div id="platformGate" class="gate hidden">
+  <div class="gate-box">
+    <div class="sub-tag mono">TACTICAL MESH OS // ВЫБОР СИСТЕМЫ</div>
+    <h2 style="margin:6px 0 6px; font-size:18px;">На каком устройстве запускаете?</h2>
+    <p class="meta" style="margin:0 0 8px; line-height:1.45;">
+      Система сразу подстроит кнопки для быстрого BLE-запуска и офлайн-кэша (сменить можно в любой момент в шапке).
+    </p>
+    <button type="button" class="os-btn" id="pickIos">
+      <div class="os-title">
+        <span>iPhone / iPad (iOS)</span>
+        <span class="os-badge hidden" id="recIos">ВАШЕ</span>
+      </div>
+      <div class="meta" style="margin-top:5px;">
+        Чат и шлюз KV работают сразу в Telegram, а кнопка «Открыть в Bluefy» запускает прямой BLE + офлайн-кэш.
+      </div>
+    </button>
+    <button type="button" class="os-btn" id="pickAndroid">
+      <div class="os-title">
+        <span>Android</span>
+        <span class="os-badge hidden" id="recAndroid">ВАШЕ</span>
+      </div>
+      <div class="meta" style="margin-top:5px;">
+        Прямой Web Bluetooth в Chrome, 1-клик выход из Telegram WebView и установка на экран для работы офлайн.
+      </div>
+    </button>
+  </div>
+</div>
+
 <div class="app">
   <header>
     <div class="brand-wrap">
@@ -184,8 +238,9 @@
       </div>
       <span class="sub-tag mono">TACTICAL MESH OS // P-256</span>
     </div>
-    <div class="row" style="gap:6px;">
-      <button class="btn btn-warn" id="btnDonateOpen">★ Донат</button>
+    <div class="row" style="gap:5px;">
+      <button class="btn mono" id="btnPlatform" style="color:var(--cyan); border-color:var(--border-holo);">iOS</button>
+      <button class="btn btn-warn" id="btnDonateOpen">★</button>
       <button class="btn" id="btnToggleSelfOnline">Онлайн</button>
       <button class="btn" id="btnKeys">Ключи</button>
     </div>
@@ -193,6 +248,7 @@
 
   <main>
     <section id="tab-broadcast">
+      <div id="platformHint" class="card card-hud"></div>
       <div class="card card-hud row">
         <span class="meta mono" id="statusLine">Инициализация...</span>
         <button class="btn" id="btnPeerEcho">Тест узла</button>
@@ -257,6 +313,7 @@
     </section>
 
     <section id="tab-scanner" class="hidden">
+      <div id="scannerAdapter" class="card card-hud"></div>
       <div class="card card-hud row">
         <div>
           <strong style="font-size:14px;">РАДИОСКАНЕР</strong>
@@ -348,6 +405,10 @@
 (() => {
   'use strict';
 
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  }
+
   const tg = window.Telegram && window.Telegram.WebApp;
   if (tg) {
     const applySafe = () => {
@@ -369,6 +430,17 @@
   }
 
   const LS_KEY = 'meshchat_single_id_v1';
+  const PLATFORM_KEY = 'meshchat_platform_v1';
+  const detectedOS = /android/i.test(navigator.userAgent) ? 'android' : 'ios';
+  let userPlatform = localStorage.getItem(PLATFORM_KEY) || '';
+  let deferredPrompt = null;
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredPrompt = e;
+    renderPlatformHelpers();
+  });
+
   const KV_MOCK = new Map();
   let nodes = [];
   let messages = [];
@@ -378,6 +450,108 @@
   let moving = false;
   let scanJitter = 0;
   let selectedStars = 50;
+
+  const esc = (s) => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+  function renderPlatformHelpers() {
+    const activeOs = userPlatform || detectedOS;
+    document.getElementById('btnPlatform').textContent = activeOs === 'ios' ? 'iOS' : 'Android';
+    const hasBle = 'bluetooth' in navigator;
+    const appUrl = window.location.origin;
+    const bluefyUrl = 'bluefy://open?url=' + encodeURIComponent(appUrl);
+
+    let html = '';
+    if (activeOs === 'ios') {
+      if (hasBle) {
+        html = `
+          <div class="row">
+            <div>
+              <div style="font-size:12px;font-weight:700;color:#2dd4bf;">BLUEFY BLE + ОФЛАЙН ГОТОВ</div>
+              <div class="meta">Прямой Bluetooth активен. Страница кэшируется для запуска без сети.</div>
+            </div>
+            <button class="btn btn-primary" onclick="document.getElementById('btnBleScan').click()">Скан BLE</button>
+          </div>`;
+      } else {
+        html = `
+          <div class="row">
+            <div style="flex:1;min-width:190px;">
+              <div style="font-size:12px;font-weight:700;">iPhone (iOS) · Гибридный режим</div>
+              <div class="meta">В Telegram/Safari прямой BLE отключён Apple. Для BLE и офлайн-кэша:</div>
+            </div>
+            <div class="row" style="gap:6px;">
+              <a class="btn btn-primary" href="${bluefyUrl}">Открыть в Bluefy</a>
+              <a class="btn" href="https://apps.apple.com/app/id1492822055" target="_blank" rel="noreferrer">App Store</a>
+            </div>
+          </div>`;
+      }
+    } else {
+      if (hasBle) {
+        html = `
+          <div class="row">
+            <div style="flex:1;min-width:190px;">
+              <div style="font-size:12px;font-weight:700;color:#2dd4bf;">ANDROID CHROME BLE АКТИВЕН</div>
+              <div class="meta">Доступен прямой Web Bluetooth и офлайн-кэш.</div>
+            </div>
+            <div class="row" style="gap:6px;">
+              <button class="btn btn-primary" onclick="document.getElementById('btnBleScan').click()">Скан BLE</button>
+              ${deferredPrompt ? '<button class="btn" id="btnPwaInstall">Установить PWA</button>' : ''}
+            </div>
+          </div>`;
+      } else {
+        html = `
+          <div class="row">
+            <div style="flex:1;min-width:190px;">
+              <div style="font-size:12px;font-weight:700;">Android · Выход в Chrome для BLE</div>
+              <div class="meta">WebView Telegram ограничивает BLE. Откройте в Chrome для Bluetooth и офлайн PWA:</div>
+            </div>
+            <a class="btn btn-primary" href="${esc(appUrl)}" target="_blank" rel="noreferrer">Открыть в Chrome</a>
+          </div>`;
+      }
+    }
+
+    const hintEl = document.getElementById('platformHint');
+    const adapterEl = document.getElementById('scannerAdapter');
+    if (hintEl) hintEl.innerHTML = html;
+    if (adapterEl) adapterEl.innerHTML = html;
+
+    const pwaBtn = document.getElementById('btnPwaInstall');
+    if (pwaBtn && deferredPrompt) {
+      pwaBtn.onclick = async () => {
+        deferredPrompt.prompt();
+        await deferredPrompt.userChoice.catch(() => {});
+        deferredPrompt = null;
+        renderPlatformHelpers();
+      };
+    }
+  }
+
+  function setupPlatformGate() {
+    const gate = document.getElementById('platformGate');
+    if (detectedOS === 'ios') {
+      document.getElementById('recIos').classList.remove('hidden');
+      document.getElementById('pickIos').classList.add('rec');
+    } else {
+      document.getElementById('recAndroid').classList.remove('hidden');
+      document.getElementById('pickAndroid').classList.add('rec');
+    }
+
+    const choose = (os) => {
+      userPlatform = os;
+      localStorage.setItem(PLATFORM_KEY, os);
+      gate.classList.add('hidden');
+      renderPlatformHelpers();
+      renderScanner();
+    };
+
+    document.getElementById('pickIos').onclick = () => choose('ios');
+    document.getElementById('pickAndroid').onclick = () => choose('android');
+    document.getElementById('btnPlatform').onclick = () => gate.classList.remove('hidden');
+
+    if (userPlatform !== 'ios' && userPlatform !== 'android') {
+      gate.classList.remove('hidden');
+    }
+    renderPlatformHelpers();
+  }
 
   const b64u = (buf) => {
     const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
@@ -393,7 +567,6 @@
     return out;
   };
   const hex = (buf) => Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
-  const esc = (s) => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
   async function genIdentity() {
     const ecdh = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
@@ -651,6 +824,7 @@
   }
 
   function renderNodes() {
+    if (!nodes.length) return;
     const local = nodes[0];
     document.getElementById('statusLine').textContent =
       `${local.online ? 'ONLINE' : 'OFFLINE S&F'} · СОСЕДЕЙ: ${neighborsOf(local).length} · ШЛЮЗ: ${local.gateway ? 'ВКЛ' : 'ВЫКЛ'}`;
@@ -672,12 +846,14 @@
   }
 
   function renderScanner() {
+    if (!nodes.length) return;
     const local = nodes[0];
     const hasBle = 'bluetooth' in navigator;
+    const activeOs = userPlatform || detectedOS;
     document.getElementById('scannerCaps').innerHTML = `
-      <div style="font-size:13px;font-weight:600;margin-bottom:6px;">ДИАГНОСТИКА СИСТЕМЫ</div>
+      <div style="font-size:13px;font-weight:600;margin-bottom:6px;">ДИАГНОСТИКА (${activeOs === 'ios' ? 'iOS' : 'Android'})</div>
       <div class="meta mono">Web Crypto: <span class="${window.crypto?.subtle?'ok':'danger'}">${window.crypto?.subtle?'OK':'НЕТ'}</span> ·
-      Web Bluetooth: <span class="${hasBle?'ok':'warn'}">${hasBle?'OK':'Заблокирован Apple WebView (нужен Bluefy или шлюз KV)'}</span></div>
+      Web Bluetooth: <span class="${hasBle?'ok':'warn'}">${hasBle?'OK':(activeOs==='ios'?'Нужен Bluefy или шлюз KV':'Откройте в Google Chrome')}</span></div>
     `;
 
     document.getElementById('scannerList').innerHTML = nodes.slice(1).map((p, idx) => {
@@ -801,6 +977,7 @@
   }
 
   async function init() {
+    setupPlatformGate();
     const localId = await loadOrCreateId();
     const specs = [
       { name: 'Вы (Узел 0)', x: 110, y: 200, online: true, gw: true, local: true, id: localId },
@@ -947,8 +1124,11 @@
   document.getElementById('btnBleScan').onclick = async () => {
     const box = document.getElementById('bleNotice');
     box.classList.remove('hidden');
+    const activeOs = userPlatform || detectedOS;
     if (!navigator.bluetooth) {
-      box.textContent = 'В iOS WebView/Safari Web Bluetooth отключён. Для прямого BLE нужен Bluefy или шлюз KV.';
+      box.textContent = activeOs === 'ios'
+        ? 'На iPhone нажмите «Открыть в Bluefy» выше для прямого BLE (в Telegram/Safari Apple отключает Web Bluetooth).'
+        : 'На Android нажмите «Открыть в Chrome» выше — в Chrome работает прямой BLE.';
       return;
     }
     try {
