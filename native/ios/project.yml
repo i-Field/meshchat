@@ -1,0 +1,24 @@
+name: meshchat
+options:
+  bundleIdPrefix: com.ifield
+  deploymentTarget:
+    iOS: "15.0"
+targets:
+  meshchat:
+    type: application
+    platform: iOS
+    sources:
+      - path: .
+        excludes:
+          - project.yml
+    resources:
+      - path: web
+        optional: true
+    info:
+      path: Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ifield.meshchat
+        SWIFT_VERSION: "5.9"
+        CODE_SIGNING_ALLOWED: "NO"
+        CODE_SIGN_IDENTITY: ""
