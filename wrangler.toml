@@ -1,12 +1,14 @@
 name = "meshchat"
 main = "relay-worker.js"
-compatibility_date = "2026-12-01"
+compatibility_date = "2026-01-01"
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
 
 [vars]
 PACKET_TTL_SEC = "3600"
-
-[observability]
-enabled = true
 
 [[kv_namespaces]]
 binding = "MESH_KV"
