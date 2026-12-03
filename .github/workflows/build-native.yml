@@ -19,8 +19,8 @@ jobs:
           node-version: '20'
       - name: Build single-file offline web app
         run: |
-          npm ci
-          npm install --no-save vite-plugin-singlefile
+          npm install --no-audit --no-fund
+          npm install --no-save --no-audit --no-fund vite-plugin-singlefile
           cat << 'EOF' > vite.native.mjs
           import { defineConfig } from 'vite';
           import react from '@vitejs/plugin-react';
