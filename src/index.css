@@ -6,6 +6,8 @@
     --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
     --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
     --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+    --tg-device-top: 0px;
+    --tg-content-top: 0px;
     --tg-safe-top: 0px;
     --tg-safe-bottom: 0px;
   }
@@ -43,6 +45,14 @@
 
 .pb-safe-bottom {
   padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--tg-safe-bottom, 0px));
+}
+
+.tg-center-brand {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  top: calc(var(--tg-device-top, env(safe-area-inset-top, 0px)) + max(4px, (var(--tg-content-top, 40px) - 32px) / 2));
+  z-index: 50;
 }
 
 .tactical-grid-bg {
