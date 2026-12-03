@@ -8,6 +8,7 @@ on:
       - 'index.html'
       - 'src/**'
       - 'package.json'
+      - '.github/workflows/build-native.yml'
 
 jobs:
   build-web-bundle:
@@ -27,8 +28,20 @@ jobs:
           import tailwindcss from '@tailwindcss/vite';
           import { viteSingleFile } from 'vite-plugin-singlefile';
 
+          const stubPwaRegister = () => ({
+            name: 'stub-pwa-register',
+            resolveId(id) {
+              if (id === 'virtual:pwa-register') return '\0virtual:pwa-register';
+            },
+            load(id) {
+              if (id === '\0virtual:pwa-register') {
+                return 'export function registerSW() { return () => {}; }';
+              }
+            },
+          });
+
           export default defineConfig({
-            plugins: [react(), tailwindcss(), viteSingleFile()],
+            plugins: [react(), tailwindcss(), stubPwaRegister(), viteSingleFile()],
             build: { outDir: 'dist-native', emptyOutDir: true }
           });
           EOF
@@ -78,7 +91,7 @@ jobs:
         working-directory: native/ios
         run: |
           xcodegen generate
-          xcodebuild -project meshchat.xcodeproj -scheme meshchat -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" build SYMROOT="$(pwd)/build"
+          xcodebuild -project meshchat.xcodeproj -scheme meshchat -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_IDENTITY="" build SYMROOT="$(pwd)/build"
           mkdir -p Payload
           cp -R build/Release-iphoneos/meshchat.app Payload/
           zip -r meshchat-ios-unsigned.ipa Payload
