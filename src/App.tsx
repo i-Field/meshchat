@@ -785,4 +785,865 @@ export default function App() {
     },
     [appendLog, markPacketDelivery, spawnTransmissionBeam, updateNodeById]
   );
-    
+    const receivePacket = useCallback(
+    async (targetNodeId: string, packet: MeshPacket, fromNodeId?: string, viaRelay = false) => {
+      const currentNodes = nodesRef.current;
+      const targetNode = currentNodes.find((n) => n.id === targetNodeId);
+      const fromNode = fromNodeId ? currentNodes.find((n) => n.id === fromNodeId) : undefined;
+
+      if (!targetNode || !targetNode.online) return;
+
+      // 1. Deduplication check
+      if (targetNode.seen.includes(packet.id)) {
+        appendLog({
+          packet,
+          event: 'DROPPED_DUP',
+          node: targetNode,
+          fromNode,
+          detail: 'Дубликат ID — отброшен для защиты от петель',
+        });
+        return;
+      }
+
+      // 2. Cryptographic signature verification
+      const sigValid = await verifyPacketSignature(packet);
+      if (!sigValid) {
+        appendLog({
+          packet,
+          event: 'DROPPED_BAD_SIG',
+          node: targetNode,
+          fromNode,
+          detail: 'Подпись ECDSA не прошла проверку',
+        });
+        return;
+      }
+
+      // Mark packet ID as seen
+      updateNodeById(targetNode.id, (n) => ({
+        ...n,
+        seen: rememberPacket(n.seen, packet.id),
+      }));
+
+      if (viaRelay && targetNode.isLocal) {
+        await upsertRealPeerFromPacket(packet, 'kv');
+      }
+
+      const latestNodes = nodesRef.current;
+      const senderNode = latestNodes.find((n) => n.id === packet.senderId);
+      const senderName = senderNode ? senderNode.name : `Узел ${packet.senderId}`;
+
+      // 3. Routing & Delivery
+      if (packet.targetPubKey === 'broadcast') {
+        const pubPayload = packet.payload as PublicPayload;
+        const isKeyAnnounce = pubPayload.kind === 'key-announce';
+        appendLog({
+          packet,
+          event: 'DELIVERED',
+          node: targetNode,
+          fromNode,
+          detail: isKeyAnnounce
+            ? 'Обмен публичным ключом для E2E'
+            : viaRelay
+            ? 'Получен через KV-ретранслятор'
+            : 'Принят в общий буфер узла',
+        });
+
+        if (targetNode.isLocal && !isKeyAnnounce) {
+          deliverToLocalUi({
+            packet,
+            text: sanitizeMeshText(pubPayload.text, 2000),
+            coords: pubPayload.coords,
+            sosStatus: pubPayload.sosStatus ? sanitizeMeshText(pubPayload.sosStatus, 120) : undefined,
+            senderName,
+            verifiedSig: sigValid,
+            encrypted: false,
+            isLocal: false,
+            viaRelay,
+          });
+        } else if (!isKeyAnnounce) {
+          markPacketDelivery(packet.id, 'delivered');
+        }
+
+        // If node is Gateway, mirror to KV relay
+        if (targetNode.isGateway && !viaRelay) {
+          const pushRes = await pushPacketsToRelay(
+            relayEndpointRef.current,
+            [packet],
+            relayMockRef.current
+          );
+          if (pushRes.ok && pushRes.stored > 0) {
+            markPacketDelivery(packet.id, 'delivered');
+            setRelayState((prev) => ({
+              ...prev,
+              storedCount: pushRes.total ?? prev.storedCount + pushRes.stored,
+              lastSyncAt: Date.now(),
+            }));
+            appendLog({
+              packet,
+              event: 'RELAY_PUSH',
+              node: targetNode,
+              detail: 'Шлюз ретранслировал пакет в KV',
+            });
+          }
+        }
+
+        // Flood onward if TTL > 0
+        if (packet.ttl > 0) {
+          const neighbors = getNeighbors(targetNode, nodesRef.current, radioRadiusRef.current).filter(
+            (n) => n.id !== fromNodeId
+          );
+          if (neighbors.length > 0) {
+            appendLog({
+              packet,
+              event: 'RELAYED',
+              node: targetNode,
+              fromNode,
+              detail: `Переслан ${neighbors.length} сос. (ост. TTL: ${packet.ttl - 1})`,
+            });
+            for (const neighbor of neighbors) {
+              spawnTransmissionBeam(targetNode, neighbor, packet.priority);
+              const nextPacket: MeshPacket = { ...packet, ttl: packet.ttl - 1 };
+              setTimeout(() => {
+                void receivePacketRef.current(neighbor.id, nextPacket, targetNode.id, false);
+              }, HOP_DELAY_MS);
+            }
+          }
+        } else {
+          appendLog({
+            packet,
+            event: 'DROPPED_TTL',
+            node: targetNode,
+            fromNode,
+            detail: 'TTL исчерпан (0) — дальнейшая ретрансляция остановлена',
+          });
+        }
+        return;
+      }
+
+      // Direct Message (DM) — never run local decryption on real remote peer entries
+      if (!targetNode.isRealPeer && packet.targetPubKey === targetNode.identity.ecdhPubB64) {
+        const encPayload = packet.payload as EncryptedPayload;
+        try {
+          const plaintext = await decryptDM(
+            targetNode.identity.ecdhKeyPair.privateKey,
+            packet.senderPubKey,
+            encPayload
+          );
+          appendLog({
+            packet,
+            event: 'DELIVERED',
+            node: targetNode,
+            fromNode,
+            detail: 'DM расшифрован (ECDH + AES-GCM), флуд остановлен на получателе',
+          });
+          markPacketDelivery(packet.id, 'delivered');
+
+          if (targetNode.isLocal) {
+            deliverToLocalUi({
+              packet,
+              text: plaintext,
+              senderName,
+              recipientId: targetNode.id,
+              recipientName: targetNode.name,
+              verifiedSig: sigValid,
+              encrypted: true,
+              rawCiphertext: encPayload,
+              isLocal: false,
+              viaRelay,
+            });
+          } else if (autoReplyTargetsRef.current.has(packet.id) && senderNode) {
+            autoReplyTargetsRef.current.delete(packet.id);
+            setTimeout(async () => {
+              const latestTarget = nodesRef.current.find((n) => n.id === targetNode.id);
+              const latestSender = nodesRef.current.find((n) => n.id === senderNode.id);
+              if (!latestTarget || !latestSender || !latestTarget.online) return;
+              const replyText =
+                PEER_DM_REPLIES[Math.floor(Math.random() * PEER_DM_REPLIES.length)];
+              const replyCipher = await encryptDM(
+                latestTarget.identity.ecdhKeyPair.privateKey,
+                latestSender.identity.ecdhPubB64,
+                replyText
+              );
+              const replyPacket = await createSignedPacket({
+                sender: latestTarget.identity,
+                targetPubKey: latestSender.identity.ecdhPubB64,
+                priority: 'dm',
+                ttl: 5,
+                payload: replyCipher,
+              });
+              await originatePacket(latestTarget.id, replyPacket);
+            }, 420);
+          }
+        } catch {
+          appendLog({
+            packet,
+            event: 'DROPPED_BAD_SIG',
+            node: targetNode,
+            fromNode,
+            detail: 'Ошибка расшифровки AES-GCM',
+          });
+        }
+        return;
+      }
+
+      // DM addressed to another node: cache in Store-and-Forward & relay if TTL > 0
+      updateNodeById(targetNode.id, (n) => ({
+        ...n,
+        store: n.store.some((p) => p.id === packet.id) ? n.store : [...n.store, packet],
+      }));
+
+      if (packet.ttl > 0) {
+        const neighbors = getNeighbors(targetNode, nodesRef.current, radioRadiusRef.current).filter(
+          (n) => n.id !== fromNodeId
+        );
+        if (neighbors.length > 0) {
+          appendLog({
+            packet,
+            event: 'RELAYED',
+            node: targetNode,
+            fromNode,
+            detail: `Транзит DM к ${neighbors.length} сос. (ост. TTL: ${packet.ttl - 1})`,
+          });
+          for (const neighbor of neighbors) {
+            spawnTransmissionBeam(targetNode, neighbor, 'dm');
+            const nextPacket: MeshPacket = { ...packet, ttl: packet.ttl - 1 };
+            setTimeout(() => {
+              void receivePacketRef.current(neighbor.id, nextPacket, targetNode.id, false);
+            }, HOP_DELAY_MS);
+          }
+        }
+      } else {
+        appendLog({
+          packet,
+          event: 'DROPPED_TTL',
+          node: targetNode,
+          fromNode,
+          detail: 'TTL DM исчерпан — удержан в S&F',
+        });
+      }
+    },
+    [
+      appendLog,
+      deliverToLocalUi,
+      markPacketDelivery,
+      originatePacket,
+      spawnTransmissionBeam,
+      updateNodeById,
+      upsertRealPeerFromPacket,
+    ]
+  );
+
+  useEffect(() => {
+    receivePacketRef.current = receivePacket;
+  }, [receivePacket]);
+
+  // Flush Store-and-Forward buffer for a given node (or all online nodes)
+  const flushStoreForNode = useCallback(
+    async (nodeId: string) => {
+      const node = nodesRef.current.find((n) => n.id === nodeId);
+      if (!node || !node.online || node.store.length === 0) return;
+
+      const neighbors = getNeighbors(node, nodesRef.current, radioRadiusRef.current);
+      const nativeBleReady = node.isLocal && isNativeBleAvailable();
+      const webBleReady = node.isLocal && webBleClient.getConnectedNodes().length > 0;
+      const wifiP2pReady =
+        node.isLocal && offlineWebRtc.getPeers().some((p) => p.state === 'open');
+      const hasExternal = nativeBleReady || webBleReady || wifiP2pReady;
+      if (neighbors.length === 0 && !hasExternal) return;
+
+      const remaining: MeshPacket[] = [];
+      for (const pkt of node.store) {
+        const unseenNeighbors = neighbors.filter((nb) => !nb.seen.includes(pkt.id));
+        if ((unseenNeighbors.length === 0 && !hasExternal) || pkt.ttl <= 0) {
+          if (pkt.targetPubKey !== 'broadcast') {
+            remaining.push(pkt);
+          }
+          continue;
+        }
+
+        appendLog({
+          packet: pkt,
+          event: 'FLUSHED_SF',
+          node,
+          detail: `Доставка из S&F кэша (${unseenNeighbors.length} сос.${hasExternal ? ' + офлайн-канал' : ''})`,
+        });
+
+        if (node.isLocal) {
+          markPacketDelivery(pkt.id, 'sent');
+          if (nativeBleReady) broadcastNativeBlePacket(pkt);
+          if (webBleReady) void webBleClient.sendPacket(pkt);
+          if (wifiP2pReady) offlineWebRtc.broadcastPacket(pkt);
+        }
+
+        for (const neighbor of unseenNeighbors) {
+          spawnTransmissionBeam(node, neighbor, pkt.priority);
+          const hopPacket: MeshPacket = {
+            ...pkt,
+            ttl: Math.max(0, pkt.ttl - 1),
+          };
+          setTimeout(() => {
+            void receivePacketRef.current(neighbor.id, hopPacket, node.id, false);
+          }, HOP_DELAY_MS);
+        }
+      }
+
+      updateNodeById(node.id, (n) => ({ ...n, store: remaining }));
+    },
+    [appendLog, markPacketDelivery, spawnTransmissionBeam, updateNodeById]
+  );
+
+  const flushAllStores = useCallback(async () => {
+    for (const n of nodesRef.current) {
+      if (n.online && n.store.length > 0) {
+        await flushStoreForNode(n.id);
+      }
+    }
+  }, [flushStoreForNode]);
+
+  // Telegram Mini App fullscreen + iOS safe-area insets (never overlap clock/signal bar)
+  useEffect(() => {
+    const tg = (
+      window as unknown as {
+        Telegram?: {
+          WebApp?: {
+            ready?: () => void;
+            expand?: () => void;
+            requestFullscreen?: () => void;
+            setHeaderColor?: (color: string) => void;
+            setBackgroundColor?: (color: string) => void;
+            safeAreaInset?: { top?: number; bottom?: number };
+            contentSafeAreaInset?: { top?: number; bottom?: number };
+            onEvent?: (event: string, cb: () => void) => void;
+            offEvent?: (event: string, cb: () => void) => void;
+          };
+        };
+      }
+    ).Telegram?.WebApp;
+
+    if (!tg) return;
+
+    const applySafeArea = () => {
+      const top = (tg.safeAreaInset?.top || 0) + (tg.contentSafeAreaInset?.top || 0);
+      const bottom = (tg.safeAreaInset?.bottom || 0) + (tg.contentSafeAreaInset?.bottom || 0);
+      document.documentElement.style.setProperty('--tg-safe-top', `${top}px`);
+      document.documentElement.style.setProperty('--tg-safe-bottom', `${bottom}px`);
+    };
+
+    tg.ready?.();
+    tg.expand?.();
+    tg.setHeaderColor?.('#0E131A');
+    tg.setBackgroundColor?.('#0B0F14');
+    try {
+      tg.requestFullscreen?.();
+    } catch {
+      // ignore if unsupported in older Telegram client
+    }
+    applySafeArea();
+    tg.onEvent?.('safeAreaChanged', applySafeArea);
+    tg.onEvent?.('contentSafeAreaChanged', applySafeArea);
+
+    return () => {
+      tg.offEvent?.('safeAreaChanged', applySafeArea);
+      tg.offEvent?.('contentSafeAreaChanged', applySafeArea);
+    };
+  }, []);
+
+  // Initialize Web Crypto identity, hydrate persisted state & virtual mesh on mount
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const { identity: localId, storageBackend: backend } = await loadOrCreateLocalIdentity();
+      if (!active) return;
+      setIdentity(localId);
+      setStorageBackend(backend);
+
+      const initialNodes = await createInitialMeshNodes(localId);
+      if (!active) return;
+
+      const persistedStore = loadPersistedSfStore();
+      if (initialNodes[0] && persistedStore.length > 0) {
+        initialNodes[0] = { ...initialNodes[0], store: persistedStore };
+      }
+
+      const verifiedMap = loadVerifiedPeersMap();
+      const savedRealPeers = loadStoredRealPeers();
+      const hydratedRealNodes: VirtualNode[] = savedRealPeers
+        .filter((rp) => rp.id !== localId.nodeId)
+        .map((rp, idx) => {
+          const pos = realPeerPosition(idx);
+          return {
+            id: rp.id,
+            name: sanitizeMeshText(rp.name, 32) || `Peer ${rp.id}`,
+            x: pos.x,
+            y: pos.y,
+            vx: 0,
+            vy: 0,
+            online: true,
+            isGateway: false,
+            isLocal: false,
+            isRealPeer: true,
+            transportSource: rp.transportSource || 'ble',
+            lastSeenAt: rp.lastSeenAt || Date.now(),
+            identity: buildRemoteNodeIdentity({
+              nodeId: rp.id,
+              ecdhPubB64: rp.ecdhPubB64,
+              ecdsaPubB64: rp.ecdsaPubB64,
+              fingerprint: rp.fingerprint,
+              lastSeenAt: rp.lastSeenAt,
+            }),
+            seen: [],
+            store: [],
+            verifiedPeer: Boolean(rp.verifiedPeer || verifiedMap[rp.id] === rp.ecdhPubB64),
+          };
+        });
+
+      const mergedNodes =
+        hydratedRealNodes.length > 0
+          ? [initialNodes[0], ...hydratedRealNodes, ...initialNodes.slice(1)]
+          : initialNodes;
+
+      const persistedMsgs = loadPersistedMessages();
+      if (persistedMsgs.length > 0) {
+        for (const m of persistedMsgs) {
+          uiDeliveredIdsRef.current.add(`${m.packetId}:${m.isLocal ? 'out' : 'in'}`);
+        }
+        setMessages(persistedMsgs);
+      }
+
+      nodesRef.current = mergedNodes;
+      setNodes(mergedNodes);
+      setSelectedPeerId(hydratedRealNodes[0]?.id || initialNodes[1]?.id || '');
+      hydratedRef.current = true;
+
+      setRelayState((prev) => ({
+        ...prev,
+        storedCount: relayMockRef.current.size(),
+      }));
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Persist real peers, S&F queue, and messages for offline PWA reloads
+  useEffect(() => {
+    if (!hydratedRef.current) return;
+    const local = nodes.find((n) => n.isLocal);
+    if (local) {
+      savePersistedSfStore(local.store);
+    }
+    const realPeersToSave: StoredRealPeer[] = nodes
+      .filter((n) => n.isRealPeer)
+      .map((n) => ({
+        id: n.id,
+        name: n.name,
+        ecdhPubB64: n.identity.ecdhPubB64,
+        ecdsaPubB64: n.identity.ecdsaPubB64,
+        fingerprint: n.identity.fingerprint,
+        transportSource: n.transportSource === 'wifi' || n.transportSource === 'kv' ? n.transportSource : 'ble',
+        lastSeenAt: n.lastSeenAt || Date.now(),
+        verifiedPeer: n.verifiedPeer,
+      }));
+    saveStoredRealPeers(realPeersToSave);
+  }, [nodes]);
+
+  useEffect(() => {
+    if (!hydratedRef.current) return;
+    savePersistedMessages(messages);
+  }, [messages]);
+
+  // Unified physical & P2P packet ingestion (Native BLE + Web BLE GATT + Wi-Fi WebRTC + Acoustic Modem)
+  const ingestExternalPacket = useCallback(
+    async (packet: MeshPacket, source: 'native-ble' | 'web-ble' | 'wifi') => {
+      const local = nodesRef.current.find((n) => n.isLocal);
+      if (!local || !local.online) return;
+      if (local.seen.includes(packet.id)) return;
+
+      const sigValid = await verifyPacketSignature(packet);
+      if (!sigValid) {
+        appendLog({
+          packet,
+          event: 'DROPPED_BAD_SIG',
+          node: local,
+          detail: `${source}: отклонён из-за неверной ECDSA подписи`,
+        });
+        return;
+      }
+
+      updateNodeById(local.id, (n) => ({
+        ...n,
+        seen: rememberPacket(n.seen, packet.id),
+      }));
+
+      await upsertRealPeerFromPacket(packet, source === 'wifi' ? 'wifi' : 'ble');
+
+      const matchedNode = nodesRef.current.find((n) => n.id === packet.senderId);
+      const sourceTag = source === 'wifi' ? 'Wi-Fi' : 'BLE';
+      const senderName = matchedNode ? matchedNode.name : `${sourceTag} · ${packet.senderId}`;
+      const viaBle = source === 'native-ble' || source === 'web-ble';
+      const viaWifiP2p = source === 'wifi';
+
+      if (packet.targetPubKey === 'broadcast') {
+        const pubPayload = packet.payload as PublicPayload;
+        const isKeyAnnounce = pubPayload.kind === 'key-announce';
+        appendLog({
+          packet,
+          event: 'DELIVERED',
+          node: local,
+          detail: isKeyAnnounce
+            ? `${sourceTag}: обмен публичным ключом для E2E`
+            : source === 'wifi'
+            ? 'Принят по локальному Wi-Fi P2P (без интернета)'
+            : 'Принят по прямому Bluetooth LE (без интернета)',
+        });
+        if (!isKeyAnnounce) {
+          deliverToLocalUi({
+            packet,
+            text: sanitizeMeshText(pubPayload.text, 2000),
+            coords: pubPayload.coords,
+            sosStatus: pubPayload.sosStatus ? sanitizeMeshText(pubPayload.sosStatus, 120) : undefined,
+            senderName,
+            verifiedSig: true,
+            encrypted: false,
+            isLocal: false,
+            viaBle,
+            viaWifiP2p,
+          });
+        }
+
+        if (local.isGateway && navigator.onLine) {
+          const pushRes = await pushPacketsToRelay(
+            relayEndpointRef.current,
+            [packet],
+            relayMockRef.current
+          );
+          if (pushRes.ok && pushRes.stored > 0) {
+            appendLog({
+              packet,
+              event: 'RELAY_PUSH',
+              node: local,
+              detail: 'Шлюз переслал офлайн-пакет в Cloudflare KV',
+            });
+          }
+        }
+
+        if (packet.ttl > 0) {
+          const nextPacket: MeshPacket = { ...packet, ttl: packet.ttl - 1 };
+          setTimeout(() => {
+            if (isNativeBleAvailable()) broadcastNativeBlePacket(nextPacket);
+            if (source !== 'web-ble' && webBleClient.getConnectedNodes().length > 0) {
+              void webBleClient.sendPacket(nextPacket);
+            }
+            if (source !== 'wifi') offlineWebRtc.broadcastPacket(nextPacket);
+          }, 90 + Math.floor(Math.random() * 80));
+        }
+        return;
+      }
+
+      if (packet.targetPubKey === local.identity.ecdhPubB64) {
+        const encPayload = packet.payload as EncryptedPayload;
+        try {
+          const plaintext = await decryptDM(
+            local.identity.ecdhKeyPair.privateKey,
+            packet.senderPubKey,
+            encPayload
+          );
+          appendLog({
+            packet,
+            event: 'DELIVERED',
+            node: local,
+            detail: `DM принят по ${sourceTag} и расшифрован (ECDH + AES-GCM)`,
+          });
+          deliverToLocalUi({
+            packet,
+            text: plaintext,
+            senderName,
+            recipientId: local.id,
+            recipientName: local.name,
+            verifiedSig: true,
+            encrypted: true,
+            rawCiphertext: encPayload,
+            isLocal: false,
+            viaBle,
+            viaWifiP2p,
+          });
+        } catch {
+          appendLog({
+            packet,
+            event: 'DROPPED_BAD_SIG',
+            node: local,
+            detail: `Ошибка расшифровки ${sourceTag} DM`,
+          });
+        }
+        return;
+      }
+
+      // Transit encrypted DM for another peer across connected offline transports
+      updateNodeById(local.id, (n) => ({
+        ...n,
+        store: n.store.some((p) => p.id === packet.id) ? n.store : [...n.store, packet],
+      }));
+      if (packet.ttl > 0) {
+        const nextPacket: MeshPacket = { ...packet, ttl: packet.ttl - 1 };
+        setTimeout(() => {
+          if (isNativeBleAvailable()) broadcastNativeBlePacket(nextPacket);
+          if (source !== 'web-ble' && webBleClient.getConnectedNodes().length > 0) {
+            void webBleClient.sendPacket(nextPacket);
+          }
+          if (source !== 'wifi') offlineWebRtc.broadcastPacket(nextPacket);
+        }, 90 + Math.floor(Math.random() * 80));
+      }
+    },
+    [appendLog, deliverToLocalUi, updateNodeById, upsertRealPeerFromPacket]
+  );
+
+  // Subscribe to Native BLE, Web Bluetooth GATT Bridge, Offline WebRTC P2P & Acoustic Modem
+  useEffect(() => {
+    const detectedRuntime = getNativeBridgeRuntime();
+    setNativeRuntime(detectedRuntime);
+
+    const unsubNative = subscribeNativeBleEvents({
+      onPeers: (peersList) => {
+        nativeBlePeersRef.current = peersList;
+        setNativeBlePeers(peersList);
+      },
+      onStatus: (status) => {
+        setNativeBleStatus(status);
+      },
+      onPacket: (packet) => {
+        void ingestExternalPacket(packet, 'native-ble');
+      },
+    });
+
+    const unsubWebBle = webBleClient.subscribe({
+      onPeers: (peersList) => setWebBleNodes(peersList),
+      onPacket: (packet) => {
+        void ingestExternalPacket(packet, 'web-ble');
+      },
+    });
+
+    const unsubRtc = offlineWebRtc.subscribe({
+      onPeers: (peersList) => setWifiPeers(peersList),
+      onPacket: (packet) => {
+        void ingestExternalPacket(packet, 'wifi');
+      },
+    });
+
+    const unsubAudio = acousticModem.subscribe({
+      onLevel: (lvl) => setAcousticMicLevel(lvl),
+      onState: (listening) => setAcousticListening(listening),
+      onRxProgress: (received, total) => setAcousticRxProgress({ received, total }),
+      onFrame: (frame) => {
+        void (async () => {
+          const local = nodesRef.current.find((n) => n.isLocal);
+          if (!local) return;
+          const cleanText = sanitizeMeshText(frame.text, 200).trim();
+          const cleanSender = sanitizeMeshText(frame.senderId, 16).trim() || 'AUDIO';
+          if (!cleanText) return;
+
+          const dedupeKey = `${cleanSender}:${cleanText}`;
+          const now = Date.now();
+          const lastSeen = recentAcousticRef.current.get(dedupeKey) || 0;
+          if (now - lastSeen < 10_000) return;
+          recentAcousticRef.current.set(dedupeKey, now);
+          if (recentAcousticRef.current.size > 64) {
+            const firstKey = recentAcousticRef.current.keys().next().value;
+            if (firstKey) recentAcousticRef.current.delete(firstKey);
+          }
+
+          // Acoustic frames carry CRC-16 integrity (no ECDSA signature fits in 10 B/s audio)
+          const syntheticPkt: MeshPacket = {
+            id: `aud-${cleanSender}-${frame.receivedAt}`,
+            senderId: cleanSender,
+            senderPubKey: '',
+            senderSignKey: '',
+            targetPubKey: 'broadcast',
+            ttl: frame.ttl,
+            initialTtl: frame.ttl,
+            priority: frame.priority,
+            timestamp: frame.receivedAt,
+            payload: { text: cleanText },
+            sig: 'crc16-acoustic',
+          };
+          appendLog({
+            packet: syntheticPkt,
+            event: 'DELIVERED',
+            node: local,
+            detail: `Принят по звуковому модему (${frame.band}, CRC-16 OK, без ECDSA-подписи)`,
+          });
+          deliverToLocalUi({
+            packet: syntheticPkt,
+            text: cleanText,
+            senderName: `AUDIO · ${cleanSender}`,
+            verifiedSig: false,
+            encrypted: false,
+            isLocal: false,
+            viaAudio: true,
+          });
+
+          if (local.isGateway && navigator.onLine) {
+            const bridged = await createSignedPacket({
+              sender: local.identity,
+              targetPubKey: 'broadcast',
+              priority: frame.priority,
+              ttl: Math.max(1, frame.ttl - 1),
+              payload: { text: `[AUDIO ${cleanSender}] ${cleanText}` },
+            });
+            await pushPacketsToRelay(relayEndpointRef.current, [bridged], relayMockRef.current);
+          }
+        })();
+      },
+    });
+
+    if (detectedRuntime !== 'web-only') {
+      startNativeBleMesh();
+    }
+
+    return () => {
+      unsubNative();
+      unsubWebBle();
+      unsubRtc();
+      unsubAudio();
+    };
+  }, [appendLog, deliverToLocalUi, ingestExternalPacket]);
+
+  // Node movement simulation loop
+  useEffect(() => {
+    if (!moving) return;
+    const interval = setInterval(() => {
+      setNodes((prev) => {
+        const next = prev.map((n) => {
+          if (n.isLocal || !n.online) return n;
+          let nx = n.x + n.vx * 2.4;
+          let ny = n.y + n.vy * 2.4;
+          let nvx = n.vx;
+          let nvy = n.vy;
+
+          if (nx < 50 || nx > CANVAS_WIDTH - 50) {
+            nvx = -nvx;
+            nx = Math.max(50, Math.min(CANVAS_WIDTH - 50, nx));
+          }
+          if (ny < 50 || ny > CANVAS_HEIGHT - 50) {
+            nvy = -nvy;
+            ny = Math.max(50, Math.min(CANVAS_HEIGHT - 50, ny));
+          }
+          return { ...n, x: nx, y: ny, vx: nvx, vy: nvy };
+        });
+        nodesRef.current = next;
+        return next;
+      });
+    }, 60);
+
+    return () => clearInterval(interval);
+  }, [moving]);
+
+  // Periodic Store-and-Forward check when nodes move into range
+  useEffect(() => {
+    if (!moving) return;
+    const sfTimer = setInterval(() => {
+      void flushAllStores();
+    }, 1500);
+    return () => clearInterval(sfTimer);
+  }, [moving, flushAllStores]);
+
+  // User Actions
+  const hasAnyPhysicalLink = () =>
+    isNativeBleAvailable() ||
+    webBleClient.getConnectedNodes().length > 0 ||
+    offlineWebRtc.getPeers().some((p) => p.state === 'open');
+
+  const handleSendBroadcast = async (text: string, ttl: number) => {
+    const local = nodesRef.current.find((n) => n.isLocal);
+    if (!local) return;
+    const payload: PublicPayload = { text };
+    const packet = await createSignedPacket({
+      sender: local.identity,
+      targetPubKey: 'broadcast',
+      priority: 'public',
+      ttl,
+      payload,
+    });
+    const neighbors = getNeighbors(local, nodesRef.current, radioRadiusRef.current);
+    const hasRadioLink = neighbors.length > 0 || hasAnyPhysicalLink();
+    deliverToLocalUi({
+      packet,
+      text,
+      senderName: local.name,
+      verifiedSig: true,
+      encrypted: false,
+      isLocal: true,
+      viaBle: isNativeBleAvailable() || webBleClient.getConnectedNodes().length > 0,
+      viaWifiP2p: offlineWebRtc.getPeers().some((p) => p.state === 'open'),
+      viaAudio: autoBroadcastAudioRef.current,
+      buffered: !local.online || !hasRadioLink,
+    });
+    await originatePacket(local.id, packet);
+  };
+
+  const handleSendSos = async (status: string, text: string, coords?: GeoCoords) => {
+    const local = nodesRef.current.find((n) => n.isLocal);
+    if (!local) return;
+    const payload: PublicPayload = { text, coords, sosStatus: status };
+    const packet = await createSignedPacket({
+      sender: local.identity,
+      targetPubKey: 'broadcast',
+      priority: 'sos',
+      ttl: 7,
+      payload,
+    });
+    const neighbors = getNeighbors(local, nodesRef.current, radioRadiusRef.current);
+    const hasRadioLink = neighbors.length > 0 || hasAnyPhysicalLink();
+    deliverToLocalUi({
+      packet,
+      text,
+      coords,
+      sosStatus: status,
+      senderName: local.name,
+      verifiedSig: true,
+      encrypted: false,
+      isLocal: true,
+      viaBle: isNativeBleAvailable() || webBleClient.getConnectedNodes().length > 0,
+      viaWifiP2p: offlineWebRtc.getPeers().some((p) => p.state === 'open'),
+      viaAudio: autoBroadcastAudioRef.current,
+      buffered: !local.online || !hasRadioLink,
+    });
+    await originatePacket(local.id, packet);
+  };
+
+  const handleSendDM = async (peer: VirtualNode, text: string, autoReply: boolean) => {
+    const local = nodesRef.current.find((n) => n.isLocal);
+    if (!local) return;
+    const cipherPayload = await encryptDM(
+      local.identity.ecdhKeyPair.privateKey,
+      peer.identity.ecdhPubB64,
+      text
+    );
+    const packet = await createSignedPacket({
+      sender: local.identity,
+      targetPubKey: peer.identity.ecdhPubB64,
+      priority: 'dm',
+      ttl: 5,
+      payload: cipherPayload,
+    });
+    if (autoReply) {
+      autoReplyTargetsRef.current.add(packet.id);
+    }
+    const neighbors = getNeighbors(local, nodesRef.current, radioRadiusRef.current);
+    const hasRadioLink = neighbors.length > 0 || hasAnyPhysicalLink();
+    deliverToLocalUi({
+      packet,
+      text,
+      senderName: local.name,
+      recipientId: peer.id,
+      recipientName: peer.name,
+      verifiedSig: true,
+      encrypted: true,
+      rawCiphertext: cipherPayload,
+      isLocal: true,
+      viaBle: isNativeBleAvailable() || webBleClient.getConnectedNodes().length > 0,
+      viaWifiP2p: offlineWebRtc.getPeers().some((p) => p.state === 'open'),
+      buffered: !local.online || !hasRadioLink,
+    });
+    await originatePacket(local.id, packet);
+  };
