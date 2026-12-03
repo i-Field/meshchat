@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleDisplayName</key>
+    <string>meshchat</string>
+    <key>CFBundleExecutable</key>
+    <string>$(EXECUTABLE_NAME)</string>
+    <key>CFBundleIdentifier</key>
+    <string>com.ifield.meshchat</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>meshchat</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>1.0.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>LSRequiresIPhoneOS</key>
+    <true/>
+    <key>NSBluetoothAlwaysUsageDescription</key>
+    <string>meshchat uses Bluetooth LE to discover nearby phones and relay encrypted mesh messages without internet.</string>
+    <key>NSBluetoothPeripheralUsageDescription</key>
+    <string>meshchat uses Bluetooth LE advertising to receive mesh packets from nearby devices.</string>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>meshchat uses GPS coordinates only when you send an emergency SOS beacon.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>meshchat uses the microphone for the offline acoustic modem (speaker-to-mic messaging).</string>
+    <key>NSCameraUsageDescription</key>
+    <string>meshchat uses the camera to scan offline Wi-Fi WebRTC pairing QR codes.</string>
+    <key>UIBackgroundModes</key>
+    <array>
+        <string>bluetooth-central</string>
+        <string>bluetooth-peripheral</string>
+    </array>
+    <key>UIStatusBarStyle</key>
+    <string>UIStatusBarStyleLightContent</string>
+    <key>UILaunchScreen</key>
+    <dict/>
+</dict>
+</plist>
