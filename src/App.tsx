@@ -13,6 +13,7 @@ import {
   SlidersHorizontal,
   Languages,
   Terminal,
+  HelpCircle,
 } from 'lucide-react';
 import {
   computeIdentityMetadata,
@@ -78,6 +79,7 @@ import { DonateStarsModal } from './components/DonateStarsModal';
 import { PlatformGateModal } from './components/PlatformGateModal';
 import { NativeBuildModal } from './components/NativeBuildModal';
 import { IFieldChatModal } from './components/IFieldChatModal';
+import { UserGuideModal } from './components/UserGuideModal';
 import { MeshHubModal } from './components/MeshHubModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import {
@@ -277,6 +279,7 @@ export default function App() {
   const [identityModalOpen, setIdentityModalOpen] = useState<boolean>(false);
   const [donateModalOpen, setDonateModalOpen] = useState<boolean>(false);
   const [smartModalOpen, setSmartModalOpen] = useState<boolean>(false);
+  const [guideOpen, setGuideOpen] = useState<boolean>(false);
   const [nativeBuildModalOpen, setNativeBuildModalOpen] = useState<boolean>(false);
   const [ifieldModalOpen, setIfieldModalOpen] = useState<boolean>(false); const [meshHubOpen, setMeshHubOpen] = useState<boolean>(false);
   const [tgTopSlot, setTgTopSlot] = useState<boolean>(false);
@@ -2181,6 +2184,16 @@ const handleSimulatePeerBroadcast = async () => {
                 <Terminal className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">iField</span>
               </button>
+              {/* Built-in User Guide (?) */}
+              <button
+                type="button"
+                onClick={() => setGuideOpen(true)}
+                className="h-9 sm:h-10 px-2.5 rounded-lg bg-sky-500/12 border border-sky-400/35 hover:border-sky-400/70 text-xs font-medium text-sky-300 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                title={lang === 'ru' || lang === 'uk' ? 'Инструкция: как пользоваться' : 'User Guide'}
+              >
+                <HelpCircle className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">{lang === 'uk' ? 'Гід' : lang === 'ru' ? 'Гайд' : 'Guide'}</span>
+              </button>
 
               {/* Offline Smart Auto-Setup Wizard */}
               <button
@@ -2529,6 +2542,20 @@ const handleSimulatePeerBroadcast = async () => {
           setActiveTab('nodes');
         }}
         onOpenSos={() => setActiveTab('sos')}
+        onOpenSmartSetup={() => setSmartModalOpen(true)}
+      />
+      {/* Built-in Interactive User Guide */}
+      <UserGuideModal
+        open={guideOpen}
+        onClose={() => setGuideOpen(false)}
+        lang={lang}
+        platform={platform}
+        onStartTour={() => setTourOpen(true)}
+        onOpenTransports={() => {
+          setNodesSubView('transports');
+          setActiveTab('nodes');
+        }}
+        onOpenDm={() => setActiveTab('dm')}
         onOpenSmartSetup={() => setSmartModalOpen(true)}
       />
     </div>
