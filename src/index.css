@@ -54,7 +54,18 @@
   top: calc(var(--tg-device-top, env(safe-area-inset-top, 0px)) + max(4px, (var(--tg-content-top, 40px) - 32px) / 2));
   z-index: 50;
 }
+/* Keep all fullscreen modals strictly below Telegram/iOS top controls */
+[role="dialog"].fixed.inset-0.flex {
+  padding-top: calc(max(env(safe-area-inset-top, 0px), var(--tg-safe-top, 0px)) + 10px) !important;
+}
 
+[role="dialog"].fixed.inset-0.items-center {
+  padding-bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--tg-safe-bottom, 0px)) + 10px) !important;
+}
+
+[role="dialog"].fixed.inset-0.flex > div {
+  max-height: min(90dvh, 100%) !important;
+}
 .tactical-grid-bg {
   background-color: #070a0f;
   background-image:
