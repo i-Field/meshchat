@@ -77,7 +77,7 @@ import { IdentityModal } from './components/IdentityModal';
 import { DonateStarsModal } from './components/DonateStarsModal';
 import { PlatformGateModal } from './components/PlatformGateModal';
 import { NativeBuildModal } from './components/NativeBuildModal';
-import { IFieldChatModal } from './components/IFieldChatModal';
+import { IFieldChatModal } import { MeshHubModal } from './components/MeshHubModal'; from './components/IFieldChatModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import {
   OfflineCoachmarks,
@@ -277,7 +277,8 @@ export default function App() {
   const [donateModalOpen, setDonateModalOpen] = useState<boolean>(false);
   const [smartModalOpen, setSmartModalOpen] = useState<boolean>(false);
   const [nativeBuildModalOpen, setNativeBuildModalOpen] = useState<boolean>(false);
-  const [ifieldModalOpen, setIfieldModalOpen] = useState<boolean>(false);
+  const [ifieldModalOpen, setIfieldModalOpen] = useState<boolean>(false); const [meshHubOpen, setMeshHubOpen] = useState<boolean>(false);
+  const [tgTopSlot, setTgTopSlot] = useState<boolean>(false);
   const [tourOpen, setTourOpen] = useState<boolean>(false);
   const [nativeRuntime, setNativeRuntime] = useState<NativeBridgeRuntime>(() =>
     getNativeBridgeRuntime()
@@ -1123,10 +1124,15 @@ export default function App() {
     if (!tg) return;
 
     const applySafeArea = () => {
-      const top = (tg.safeAreaInset?.top || 0) + (tg.contentSafeAreaInset?.top || 0);
+      const deviceTop = tg.safeAreaInset?.top || 0;
+      const contentTop = tg.contentSafeAreaInset?.top || 0;
+      const top = deviceTop + contentTop;
       const bottom = (tg.safeAreaInset?.bottom || 0) + (tg.contentSafeAreaInset?.bottom || 0);
+      document.documentElement.style.setProperty('--tg-device-top', `${deviceTop}px`);
+      document.documentElement.style.setProperty('--tg-content-top', `${contentTop}px`);
       document.documentElement.style.setProperty('--tg-safe-top', `${top}px`);
       document.documentElement.style.setProperty('--tg-safe-bottom', `${bottom}px`);
+      setTgTopSlot(contentTop >= 24);
     };
 
     tg.ready?.();
@@ -2369,25 +2375,564 @@ const handleSimulatePeerBroadcast = async () => {
         {navItems.map((item) => {
           const Icon = item.icon;
           const active = activeTab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setActiveTab(item.id)}
-              className={`h-16 min-h-[44px] flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
-                active ? 'text-[#2DD4BF]' : 'text-slate-400 hover:text-slate-200'
+        return (
+    <div className="h-dvh w-full tactical-grid-bg text-[#E6EDF3] flex flex-col lg:flex-row overflow-hidden pt-safe-top relative">
+      <div className="holo-edge-frame" aria-hidden="true" />
+      {/* Telegram Fullscreen Top-Center Interactive Brand Pill (between Close and Menu) */}
+      {tgTopSlot && (
+        <button
+          type="button"
+          onClick={() => setMeshHubOpen(true)}
+          className="lg:hidden tg-center-brand h-8 px-3 rounded-full bg-[#111720]/92 backdrop-blur-md border border-[#2DD4BF]/35 hover:border-[#2DD4BF]/70 shadow-lg inline-flex items-center gap-1.5 max-w-[170px] cursor-pointer transition-colors"
+          title="meshchat · Центр управления узлом"
+        >
+          <span
+            className={`w-2 h-2 rounded-full shrink-0 ${
+              localNode?.online !== false
+                ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.85)]'
+                : 'bg-red-400'
+            }`}
+          />
+          <span className="font-display text-sm font-bold tracking-tight text-slate-100 truncate">
+            meshchat
+          </span>
+          <span className="text-[10px] font-mono text-[#2DD4BF] tabular-nums shrink-0">
+            ·{directNeighborsCount}
+          </span>
+        </button>
+      )}
+
+      {/* Desktop Left Navigation Rail */}
+      <aside className="hidden lg:flex lg:w-64 lg:flex-col border-r border-cyan-400/12 bg-[#0B1017]/85 backdrop-blur-xl shrink-0">
+        <div className="h-14 px-5 flex items-center justify-between border-b border-white/8">
+          <button
+            type="button"
+            onClick={() => setMeshHubOpen(true)}
+            className="inline-flex items-center gap-2 font-display text-lg font-bold tracking-tight text-slate-100 hover:text-[#2DD4BF] transition-colors whitespace-nowrap cursor-pointer"
+            title="Центр управления узлом"
+          >
+            <span
+              className={`w-2 h-2 rounded-full ${
+                localNode?.online !== false ? 'bg-emerald-400' : 'bg-red-400'
               }`}
-            >
-              <Icon
-                className={`w-5 h-5 ${item.id === 'sos' && !active ? 'text-red-400' : ''}`}
-              />
-              <span className="text-[10px] font-medium tracking-tight whitespace-nowrap">
-                {item.mobileLabel}
+            />
+            meshchat
+          </button>
+          {identity && (
+            <span className="text-xs font-mono text-[#2DD4BF] tabular-nums">
+              {identity.nodeId}
+            </span>
+          )}
+        </div>
+
+        <nav className="flex-1 p-3 space-y-1" aria-label="Primary navigation" data-tour="nav">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                className={`w-full px-3.5 py-2.5 min-h-[44px] rounded-xl text-sm font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-[#171F2B] text-[#2DD4BF] border border-[#2DD4BF]/25'
+                    : 'text-slate-300 hover:bg-white/4 border border-transparent'
+                }`}
+              >
+                <span className="flex items-center gap-2.5 whitespace-nowrap">
+                  <Icon
+                    className={`w-4 h-4 ${
+                      item.id === 'sos' && !active ? 'text-red-400' : ''
+                    }`}
+                  />
+                  {item.label}
+                </span>
+                {typeof item.count === 'number' && item.count > 0 && (
+                  <span className="text-xs font-mono tabular-nums text-slate-400">
+                    {item.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Local Node Quick Controls */}
+        {localNode && (
+          <div className="p-4 border-t border-white/8 space-y-2.5">
+            <div className="text-xs text-slate-400 flex items-center justify-between">
+              <span>{t.header.yourNode}</span>
+              <span className="font-mono tabular-nums text-slate-200">
+                {t.header.neighbors}: {directNeighborsCount}
               </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => handleToggleOnline(localNode.id)}
+                className={`h-10 px-2.5 rounded-lg border text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                  localNode.online
+                    ? 'bg-emerald-500/12 border-emerald-500/30 text-emerald-300'
+                    : 'bg-red-500/12 border-red-500/30 text-red-300'
+                }`}
+              >
+                {localNode.online ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
+                {localNode.online ? t.header.online : t.header.offline}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleToggleGateway(localNode.id)}
+                className={`h-10 px-2.5 rounded-lg border text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                  localNode.isGateway
+                    ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                    : 'bg-[#111720] border-white/10 text-slate-300 hover:border-white/20'
+                }`}
+              >
+                <Globe className="w-3.5 h-3.5" />
+                {t.header.gateway}
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setIfieldModalOpen(true)}
+              className="w-full h-10 px-3 rounded-lg border border-emerald-400/35 bg-emerald-500/12 text-emerald-300 hover:bg-emerald-500/20 text-xs font-medium inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            >
+              <Terminal className="w-3.5 h-3.5" />
+              iField P2P Chat
             </button>
-          );
-        })}
-      </nav>
+
+            <button
+              type="button"
+              onClick={() => setDonateModalOpen(true)}
+              className="w-full h-10 px-3 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 text-xs font-medium inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            >
+              <Star className="w-3.5 h-3.5 fill-amber-300" />
+              {t.header.donateStars}
+            </button>
+          </div>
+        )}
+      </aside>
+
+      {/* Main Content Area */}
+      <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#0B0F14]">
+        {/* Clean Top Bar */}
+        <header className="px-2.5 sm:px-6 border-b border-white/8 bg-[#0E131A] flex flex-col lg:flex-row lg:h-14 lg:items-center lg:justify-between shrink-0">
+          {/* Mobile Centered Elevated Brand Row when not in Telegram fullscreen top slot */}
+          {!tgTopSlot && (
+            <div className="lg:hidden pt-1.5 pb-1 flex items-center justify-center">
+              <button
+                type="button"
+                onClick={() => setMeshHubOpen(true)}
+                className="h-7 px-3 rounded-full bg-[#141C26] border border-[#2DD4BF]/30 hover:border-[#2DD4BF]/65 inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                title="meshchat · Центр управления узлом"
+              >
+                <span
+                  className={`w-2 h-2 rounded-full shrink-0 ${
+                    localNode?.online !== false
+                      ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.85)]'
+                      : 'bg-red-400'
+                  }`}
+                />
+                <span className="font-display text-sm font-bold tracking-tight text-slate-100">
+                  meshchat
+                </span>
+                {identity && (
+                  <span className="text-[10px] font-mono text-[#2DD4BF] tabular-nums">
+                    · {identity.nodeId}
+                  </span>
+                )}
+              </button>
+            </div>
+          )}
+
+          <div className="h-11 lg:h-auto flex items-center justify-between gap-2 sm:gap-4 w-full">
+            <div className="hidden lg:flex items-center gap-2.5 min-w-0">
+              <h1 className="font-display text-base font-semibold text-slate-100 truncate">
+                {activeTitle}
+              </h1>
+            </div>
+
+            <div className="flex items-center justify-center lg:justify-end gap-1.5 sm:gap-2 w-full lg:w-auto shrink-0">
+              {!browserOnline && (
+                <span
+                  className="h-8 px-2 rounded-lg bg-amber-500/12 border border-amber-400/35 text-[11px] font-mono text-amber-300 inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                  title="Browser offline — mesh/PWA cache active"
+                >
+                  <WifiOff className="w-3 h-3" />
+                  <span className="hidden md:inline">OFFLINE</span>
+                </span>
+              )}
+
+              <PWAInstallButton lang={lang} />
+
+              {/* iField P2P Chat Launcher */}
+              <button
+                type="button"
+                onClick={() => setIfieldModalOpen(true)}
+                className="h-9 sm:h-10 px-2 sm:px-3 rounded-lg bg-emerald-500/12 border border-emerald-400/35 hover:border-emerald-400/75 text-xs font-mono font-medium text-emerald-300 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                title="iField — Приватный P2P чат (ifield-chat.qx420.workers.dev)"
+              >
+                <Terminal className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">iField</span>
+              </button>
+
+              {/* Offline Smart Auto-Setup Wizard */}
+              <button
+                type="button"
+                data-tour="smart"
+                onClick={() => setSmartModalOpen(true)}
+                className="h-9 sm:h-10 px-2.5 sm:px-3 rounded-lg bg-[#2DD4BF]/12 border border-[#2DD4BF]/35 hover:border-[#2DD4BF]/70 text-xs font-medium text-[#2DD4BF] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                title={t.header.smartSetup}
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">{t.smart.buttonLabel}</span>
+              </button>
+
+              {/* 8-Language Switcher */}
+              <label className="sr-only" htmlFor="header-lang-select">
+                {t.header.languageTitle}
+              </label>
+              <div
+                data-tour="lang"
+                className="h-9 sm:h-10 px-2 rounded-lg bg-[#171F2B] border border-white/12 hover:border-[#2DD4BF]/40 inline-flex items-center gap-1 shrink-0"
+                title={t.header.languageTitle}
+              >
+                <Languages className="w-3.5 h-3.5 text-sky-300 shrink-0 hidden sm:block" />
+                <select
+                  id="header-lang-select"
+                  value={lang}
+                  onChange={(e) => handleChangeLang(e.target.value as LanguageCode)}
+                  className="bg-transparent text-xs font-mono text-slate-100 focus:outline-none cursor-pointer pr-0.5"
+                >
+                  {LANGUAGES.map((item) => (
+                    <option key={item.code} value={item.code} className="bg-[#0E131A] text-slate-100">
+                      {item.shortLabel} · {item.nativeName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <button
+                type="button"
+                data-tour="platform"
+                onClick={() => setPlatformGateOpen(true)}
+                className="h-9 sm:h-10 px-2.5 rounded-lg bg-[#171F2B] border border-cyan-400/25 hover:border-[#2DD4BF]/50 text-xs font-mono text-sky-300 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                title={t.header.platformTitle}
+              >
+                {platform === 'ios' ? 'iOS' : 'Android'}
+              </button>
+
+              <button
+                type="button"
+                data-tour="keys"
+                onClick={() => setIdentityModalOpen(true)}
+                className="h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-lg bg-[#171F2B] border border-white/12 hover:border-[#2DD4BF]/40 text-xs font-medium text-slate-100 inline-flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                title={t.header.keysAndArch}
+              >
+                <KeyRound className="w-3.5 h-3.5 text-[#2DD4BF]" />
+                <span className="hidden md:inline">{t.header.keysAndArch}</span>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        {/* Active View Viewport */}
+        <main className="flex-1 min-h-0">
+          {activeTab === 'broadcast' && (
+            <BroadcastView
+              messages={broadcastMessages}
+              localNode={localNode}
+              neighborCount={directNeighborsCount}
+              lang={lang}
+              defaultTtl={defaultTtl}
+              onSendBroadcast={handleSendBroadcast}
+              onSimulatePeerBroadcast={handleSimulatePeerBroadcast}
+              onFlushStore={() => (localNode ? flushStoreForNode(localNode.id) : Promise.resolve())}
+              onOpenDonate={() => setDonateModalOpen(true)}
+              onOpenOfflineLinks={() => {
+                setNodesSubView('transports');
+                setActiveTab('nodes');
+              }}
+            />
+          )}
+
+          {activeTab === 'dm' && (
+            <DirectMessagesView
+              peers={peers}
+              selectedPeerId={selectedPeerId}
+              onSelectPeer={setSelectedPeerId}
+              onToggleVerifyPeer={handleToggleVerifyPeer}
+              messages={dmMessages}
+              onSendDM={handleSendDM}
+              onAnnounceIdentity={handleAnnounceIdentity}
+              onAddContactByCode={handleAddContactByCode}
+              localNode={localNode}
+              lang={lang}
+            />
+          )}
+
+          {activeTab === 'sos' && (
+            <SosBeaconView
+              sosMessages={sosMessages}
+              lang={lang}
+              onSendSos={handleSendSos}
+              onSimulatePeerSos={handleSimulatePeerSos}
+            />
+          )}
+
+          {activeTab === 'nodes' && (
+            <NetworkSimulatorView
+              nodes={nodes}
+              radioRadius={radioRadius}
+              platform={platform}
+              lang={lang}
+              nativeRuntime={nativeRuntime}
+              nativeBlePeers={nativeBlePeers}
+              nativeBleStatus={nativeBleStatus}
+              onStartNativeBle={() => startNativeBleMesh()}
+              onOpenNativeBuild={() => setNativeBuildModalOpen(true)}
+              subView={nodesSubView}
+              onChangeSubView={setNodesSubView}
+              webBleSupported={webBleClient.isSupported()}
+              webBleNodes={webBleNodes}
+              onConnectWebBle={async () => {
+                await webBleClient.connectInteractive();
+              }}
+              onDisconnectWebBle={(id) => webBleClient.disconnect(id)}
+              acousticListening={acousticListening}
+              acousticBand={acousticBand}
+              acousticMicLevel={acousticMicLevel}
+              acousticRxProgress={acousticRxProgress}
+              acousticTxProgress={acousticTxProgress}
+              autoBroadcastAudio={autoBroadcastAudio}
+              onToggleAutoBroadcastAudio={() => setAutoBroadcastAudio((v) => !v)}
+              onChangeAcousticBand={(band) => {
+                setAcousticBand(band);
+                acousticModem.setBand(band);
+              }}
+              onToggleAcousticListen={async () => {
+                if (acousticModem.isListening()) {
+                  acousticModem.stopListening();
+                } else {
+                  await acousticModem.startListening(acousticBand);
+                }
+              }}
+              onSendAcousticText={async (txt) => {
+                const local = nodesRef.current.find((n) => n.isLocal);
+                if (!local) return;
+                const pkt = await createSignedPacket({
+                  sender: local.identity,
+                  targetPubKey: 'broadcast',
+                  priority: 'public',
+                  ttl: defaultTtl,
+                  payload: { text: txt },
+                });
+                deliverToLocalUi({
+                  packet: pkt,
+                  text: txt,
+                  senderName: local.name,
+                  verifiedSig: true,
+                  encrypted: false,
+                  isLocal: true,
+                  viaAudio: true,
+                  deliveryStatus: 'sent',
+                });
+                appendLog({
+                  packet: pkt,
+                  event: 'ORIGINATED',
+                  node: local,
+                  detail: `Передача через звуковой модем (${acousticBand})`,
+                });
+                try {
+                  await acousticModem.transmit(
+                    {
+                      priority: 'public',
+                      senderId: local.id,
+                      ttl: defaultTtl,
+                      text: txt,
+                      band: acousticBand,
+                    },
+                    (pct) => setAcousticTxProgress(pct >= 100 ? null : pct)
+                  );
+                  markPacketDelivery(pkt.id, 'delivered');
+                } finally {
+                  setAcousticTxProgress(null);
+                }
+              }}
+              webrtcSupported={offlineWebRtc.isSupported()}
+              wifiPeers={wifiPeers}
+              onCreateOffer={() =>
+                offlineWebRtc.createOffer(
+                  localNode?.id || identity?.nodeId || 'LOCAL',
+                  localNode?.name || 'Local Node'
+                )
+              }
+              onAcceptOffer={(token) =>
+                offlineWebRtc.acceptOfferAndCreateAnswer(
+                  token,
+                  localNode?.id || identity?.nodeId || 'LOCAL',
+                  localNode?.name || 'Local Node'
+                )
+              }
+              onCompleteAnswer={(sid, ans) => offlineWebRtc.completeWithAnswer(sid, ans)}
+              onDisconnectWifiPeer={(sid) => offlineWebRtc.disconnect(sid)}
+              onChangeRadioRadius={setRadioRadius}
+              moving={moving}
+              onToggleMoving={() => setMoving((m) => !m)}
+              onToggleOnline={handleToggleOnline}
+              onToggleGateway={handleToggleGateway}
+              onMoveNode={handleMoveNode}
+              onFlushAllStores={flushAllStores}
+              activeTransmissions={activeTransmissions}
+              relayState={relayState}
+              onChangeRelayEndpoint={(endpoint) => {
+                const check = validateRelayEndpoint(endpoint);
+                setRelayState((prev) => ({
+                  ...prev,
+                  endpoint,
+                  mode: endpoint.trim() ? 'cloudflare-kv' : 'local-mock',
+                  lastError: check.ok ? null : check.error,
+                }));
+              }}
+              onSyncRelay={handleSyncRelay}
+              onToggleVerifyPeer={handleToggleVerifyPeer}
+              onOpenDmWithPeer={handleOpenDmWithPeer}
+              onPingPeer={handlePingPeer}
+            />
+          )}
+
+          {activeTab === 'log' && (
+            <PacketLogView logs={logs} lang={lang} onClearLogs={() => setLogs([])} />
+          )}
+        </main>
+
+        {/* Mobile Bottom Tab Bar (flex child so Send button & chat never clip underneath) */}
+        <nav
+          data-tour="nav"
+          className="lg:hidden shrink-0 z-40 bg-[#0E131A]/95 backdrop-blur-md border-t border-white/10 grid grid-cols-5 items-center pb-safe-bottom"
+          aria-label="Mobile navigation"
+        >
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                className={`h-14 min-h-[44px] flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
+                  active ? 'text-[#2DD4BF]' : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <Icon
+                  className={`w-5 h-5 ${item.id === 'sos' && !active ? 'text-red-400' : ''}`}
+                />
+                <span className="text-[10px] font-medium tracking-tight whitespace-nowrap">
+                  {item.mobileLabel}
+                </span>
+              </button>
+            );
+          })}
+        </nav>
+      </div>
+
+      {/* Identity, Keys & Architecture Modal */}
+      <IdentityModal
+        open={identityModalOpen}
+        onClose={() => setIdentityModalOpen(false)}
+        identity={identity}
+        storageBackend={storageBackend}
+        lang={lang}
+        onRotateIdentity={handleRotateIdentity}
+        onOpenNativeBuild={() => setNativeBuildModalOpen(true)}
+      />
+
+      {/* Native iOS / Android Dual-Role BLE Build Modal */}
+      <NativeBuildModal
+        open={nativeBuildModalOpen}
+        onClose={() => setNativeBuildModalOpen(false)}
+        platform={platform}
+        nativeRuntime={nativeRuntime}
+        lang={lang}
+      />
+
+      {/* Telegram Stars Donation Modal */}
+      <DonateStarsModal
+        open={donateModalOpen}
+        onClose={() => setDonateModalOpen(false)}
+        relayEndpoint={relayState.endpoint}
+        lang={lang}
+      />
+
+      {/* Initial iOS / Android Platform & Language Gate */}
+      <PlatformGateModal
+        open={platformGateOpen}
+        detectedPlatform={detectedPlatform}
+        lang={lang}
+        onChangeLang={handleChangeLang}
+        onSelectPlatform={(chosen) => {
+          setPlatform(chosen);
+          try {
+            localStorage.setItem(PLATFORM_LS_KEY, chosen);
+          } catch {
+            // ignore
+          }
+          setPlatformGateOpen(false);
+        }}
+      />
+
+      {/* 100% Offline Smart Auto-Setup Modal */}
+      <OfflineSmartAdvisorModal
+        open={smartModalOpen}
+        onClose={() => setSmartModalOpen(false)}
+        lang={lang}
+        platform={platform}
+        onAutoTune={handleAutoTune}
+        onStartTour={() => setTourOpen(true)}
+      />
+
+      {/* Interactive Tooltip Walkthrough */}
+      <OfflineCoachmarks open={tourOpen} lang={lang} onClose={() => setTourOpen(false)} />
+
+      {/* Embedded iField Companion P2P Chat */}
+      <IFieldChatModal
+        open={ifieldModalOpen}
+        onClose={() => setIfieldModalOpen(false)}
+        browserOnline={browserOnline}
+        lang={lang}
+      />
+
+      {/* Interactive meshchat Top-Center Node Hub */}
+      <MeshHubModal
+        open={meshHubOpen}
+        onClose={() => setMeshHubOpen(false)}
+        localNode={localNode}
+        neighborCount={directNeighborsCount}
+        bleLinksCount={webBleNodes.length + nativeBlePeers.length}
+        wifiLinksCount={openWifiCount}
+        acousticListening={acousticListening}
+        relayState={relayState}
+        lang={lang}
+        onToggleOnline={() => localNode && handleToggleOnline(localNode.id)}
+        onToggleGateway={() => localNode && handleToggleGateway(localNode.id)}
+        onSyncRelay={() => void handleSyncRelay()}
+        onFlushStore={() => (localNode ? void flushStoreForNode(localNode.id) : undefined)}
+        onAnnounceIdentity={() => void handleAnnounceIdentity()}
+        onOpenTransports={() => {
+          setNodesSubView('transports');
+          setActiveTab('nodes');
+        }}
+        onOpenSos={() => setActiveTab('sos')}
+        onOpenSmartSetup={() => setSmartModalOpen(true)}
+      />
+    </div>
+  );
+}
+            <bu
 
       {/* Identity, Keys & Architecture Modal */}
       <IdentityModal
