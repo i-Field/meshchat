@@ -77,7 +77,6 @@ import { IdentityModal } from './components/IdentityModal';
 import { DonateStarsModal } from './components/DonateStarsModal';
 import { PlatformGateModal } from './components/PlatformGateModal';
 import { NativeBuildModal } from './components/NativeBuildModal';
-import { IFieldChatModal } import { MeshHubModal } from './components/MeshHubModal'; from './components/IFieldChatModal';
 import { IFieldChatModal } from './components/IFieldChatModal';
 import { MeshHubModal } from './components/MeshHubModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
