@@ -108,7 +108,7 @@ export const BroadcastView: React.FC<BroadcastViewProps> = ({
   return (
     <div className="flex flex-col h-full min-h-0">
       {/* Sub-header context strip + familiar Incoming/Outgoing/Queued filter */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 border-b border-white/8 bg-[#111720]">
+      <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2.5 px-3 py-2 sm:px-4 sm:py-2.5 border-b border-white/8 bg-[#111720]">
         <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
           <Radio className={`w-4 h-4 ${isOnline ? 'text-[#2DD4BF]' : 'text-amber-400'}`} />
           <span className="font-medium text-slate-200">
@@ -324,41 +324,39 @@ export const BroadcastView: React.FC<BroadcastViewProps> = ({
       {/* Composer */}
       <form
         onSubmit={handleSubmit}
-        className="p-3 sm:p-4 border-t border-white/8 bg-[#111720] flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5"
+        className="px-3 py-2.5 sm:p-4 border-t border-white/8 bg-[#111720] flex flex-row items-center gap-1.5 sm:gap-2.5"
       >
-        <div className="flex items-center gap-2 flex-1">
-          <label htmlFor="ttl-select" className="sr-only">
-            TTL
-          </label>
-          <select
-            id="ttl-select"
-            value={ttl}
-            onChange={(e) => setTtl(Number(e.target.value))}
-            className="h-11 px-2.5 rounded-lg bg-[#0B0F14] border border-white/12 text-xs font-mono text-slate-200 focus:outline-none focus:border-[#2DD4BF]"
-          >
-            <option value={3}>TTL 3</option>
-            <option value={5}>TTL 5</option>
-            <option value={7}>TTL 7</option>
-          </select>
+        <label htmlFor="ttl-select" className="sr-only">
+          TTL
+        </label>
+        <select
+          id="ttl-select"
+          value={ttl}
+          onChange={(e) => setTtl(Number(e.target.value))}
+          className="h-10 sm:h-11 px-2 sm:px-2.5 rounded-lg bg-[#0B0F14] border border-white/12 text-xs font-mono text-slate-200 focus:outline-none focus:border-[#2DD4BF] shrink-0"
+        >
+          <option value={3}>TTL 3</option>
+          <option value={5}>TTL 5</option>
+          <option value={7}>TTL 7</option>
+        </select>
 
-          <input
-            type="text"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder={
-              isOnline ? t.broadcast.placeholderOnline : t.broadcast.placeholderOffline
-            }
-            className="flex-1 h-11 px-3.5 rounded-lg bg-[#0B0F14] border border-white/12 text-base sm:text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-[#2DD4BF]"
-          />
-        </div>
+        <input
+          type="text"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder={
+            isOnline ? t.broadcast.placeholderOnline : t.broadcast.placeholderOffline
+          }
+          className="flex-1 min-w-0 h-10 sm:h-11 px-3 sm:px-3.5 rounded-lg bg-[#0B0F14] border border-white/12 text-base sm:text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-[#2DD4BF]"
+        />
 
         <button
           type="submit"
           disabled={!text.trim() || sending}
-          className="h-11 px-5 rounded-lg bg-[#2DD4BF] text-[#0B0F14] text-sm font-semibold hover:bg-[#5EEAD4] disabled:opacity-40 disabled:cursor-not-allowed transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+          className="h-10 sm:h-11 px-3.5 sm:px-5 rounded-lg bg-[#2DD4BF] text-[#0B0F14] text-xs sm:text-sm font-semibold hover:bg-[#5EEAD4] disabled:opacity-40 disabled:cursor-not-allowed transition-colors inline-flex items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 cursor-pointer"
         >
-          <Send className="w-4 h-4" />
-          {t.broadcast.send}
+          <Send className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+          <span>{t.broadcast.send}</span>
         </button>
       </form>
     </div>
